@@ -145,6 +145,8 @@ export class TradeLinePaneView extends LineToolPaneView {
 			paddingX: options.pillPaddingX,
 			paddingY: options.pillPaddingY,
 			showClose: options.showCloseButton === true,
+			showSkip: options.showSkipButton === true,
+			skipStop: options.skipButtonMode === 'stop',
 			showSpawnTP: options.showSpawnTP === true,
 			showSpawnSL: options.showSpawnSL === true,
 		});

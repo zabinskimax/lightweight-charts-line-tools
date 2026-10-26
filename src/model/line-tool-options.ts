@@ -530,6 +530,69 @@ export interface PriceRangeOptions {
 	centerHorizontalLineStyle: LineStyle;
 }
 
+/**
+ * Numbers shown on a measurement label (the Price Range tool and the Shift+click quick measure),
+ * e.g. `+0.00500 (+0.46%) +50 pips` over `24 bars, 6h`.
+ */
+export interface MeasureStatsOptions {
+	/**
+	 * Price change between the two ends, e.g. `+0.00500`.
+	 */
+	priceChange: boolean;
+
+	/**
+	 * Change as a percent of the start price, e.g. `+0.46%`.
+	 */
+	percent: boolean;
+
+	/**
+	 * Change in pips or points (see the chart's `positionTool.pipSize`), e.g. `+50 pips`.
+	 */
+	distance: boolean;
+
+	/**
+	 * Number of bars between the ends.
+	 */
+	bars: boolean;
+
+	/**
+	 * Time between the ends, e.g. `6h` or `3d 4h`.
+	 */
+	duration: boolean;
+
+	/**
+	 * Color the lines, arrows and label by direction (`upColor` / `downColor`) instead of the
+	 * tool's border color.
+	 */
+	directionColors: boolean;
+
+	/**
+	 * Line, arrow and label color of a measurement that ends higher (or level).
+	 */
+	upColor: string;
+
+	/**
+	 * Line, arrow and label color of a measurement that ends lower.
+	 */
+	downColor: string;
+
+	/**
+	 * Color the fill by direction (`upFillColor` / `downFillColor`) instead of the tool's
+	 * background color. Independent of `directionColors`.
+	 */
+	fillDirectionColors: boolean;
+
+	/**
+	 * Fill of a measurement that ends higher (or level).
+	 */
+	upFillColor: string;
+
+	/**
+	 * Fill of a measurement that ends lower.
+	 */
+	downFillColor: string;
+}
+
 export interface VolumeProfileBar {
 	/**
 	 * Center price of this bin.
@@ -1081,6 +1144,23 @@ export interface TradeLineOptionsCommon {
 	showCloseButton: boolean;
 
 	/**
+	 * Render a small skip button as its own pill just right of this one, in
+	 * the same colors, with a skip-forward icon. Purely visual: a click fires
+	 * the button-click event with `'skip'`.
+	 *
+	 * @defaultValue `false`
+	 */
+	showSkipButton: boolean;
+
+	/**
+	 * What the skip button shows: `'skip'` the skip-forward icon, `'stop'` a
+	 * stop square (e.g. while the consumer is skipping).
+	 *
+	 * @defaultValue `'skip'`
+	 */
+	skipButtonMode: 'skip' | 'stop';
+
+	/**
 	 * Render a small outline-style `+TP` tab above the line (visual only).
 	 * Typically enabled on the Entry line and hidden once the consumer
 	 * has actually created a TP line.
@@ -1223,6 +1303,10 @@ export interface LineToolPriceRangeOptions {
 	 * PriceRange config.
 	 */
 	priceRange: PriceRangeOptions;
+	/**
+	 * What the label shows. The label uses `text.font` for its family, size and weight.
+	 */
+	stats: MeasureStatsOptions;
 }
 
 /**

@@ -8,13 +8,13 @@ import { Coordinate } from '../../model/coordinate';
 import { LineTool, LineToolOptionsInternal } from '../../model/line-tool';
 import { BoxHorizontalAlignment, BoxVerticalAlignment, LineToolType } from '../../model/line-tool-options';
 import { PaneCursorType } from '../../model/pane';
-import { toPercent } from '../../model/price-scale-conversions';
 import { CompositeRenderer } from '../../renderers/composite-renderer';
 import { AnchorPoint } from '../../renderers/line-anchor-renderer';
 import { PriceRangeRenderer } from '../../renderers/price-range-renderer';
 import { TextRenderer } from '../../renderers/text-renderer';
 
 import { LineToolPaneView } from './line-tool-pane-view';
+import { measureDrawing, MeasureEnd, MeasureStyle } from './measure-label';
 
 export class PriceRangePaneView extends LineToolPaneView {
 	protected _priceRangeRenderer: PriceRangeRenderer = new PriceRangeRenderer();
@@ -84,8 +84,6 @@ export class PriceRangePaneView extends LineToolPaneView {
 			super._updateImpl();
 			if (this._points.length < 2) { return; }
 			const compositeRenderer = new CompositeRenderer();
-			this._priceRangeRenderer.setData({ ...deepCopy(options.priceRange), points: this._points, hitTestBackground: false });
-
 			compositeRenderer.append(this._priceRangeRenderer);
 			const point0 = this._points[0];
 			const point1 = this._points[1];
@@ -137,99 +135,20 @@ export class PriceRangePaneView extends LineToolPaneView {
 				compositeRenderer.append(this._labelRenderer);
 			}
 
-			// Permanent text to show box height values
-			// figure out where the box should go
-			const minXPermanent = Math.min(point0.x, point1.x);
-			const maxXPermanent = Math.max(point0.x, point1.x);
-			const minYPermanent = Math.min(point0.y, point1.y);
-			const maxYPermanent = Math.max(point0.y, point1.y);
-
-			const pivotPermanent = point0.clone();
-			const textHalfSizePermanent = options.text.font.size / 3;
-			let hoirzontalPaddingPermanent = 0;
-
-			const labelOptionsPermanent = deepCopy(options.text);
-			// force centered permanent text
-			labelOptionsPermanent.box.alignment.horizontal = BoxHorizontalAlignment.Center;
-
-			// based on long or short direction adjust the BoxVerticalAlignment
-			labelOptionsPermanent.box.alignment.vertical = BoxVerticalAlignment.Top;
-
-			const firstValue = priceScale.firstValue();
-
-			// short- label at bottom
-			if (point1.y >= point0.y) {
-				labelOptionsPermanent.box.alignment.vertical = BoxVerticalAlignment.Bottom;
-
-				if (firstValue !== null) {
-					const price0 = Number(priceScale.formatPrice(priceScale.coordinateToPrice(point0.y, firstValue), firstValue));
-					const price1 = Number(priceScale.formatPrice(priceScale.coordinateToPrice(point1.y, firstValue), firstValue));
-					const priceDifference = price1 - price0;
-					const percentageChange = toPercent(price1, price0);
-
-					labelOptionsPermanent.value = `${priceDifference.toFixed(2)} (${percentageChange.toFixed(2)}%)`;
-				}
+			// Stats label: price change, percent, pips, bars and time
+			const sourcePoints = this._source.points();
+			const ends: [MeasureEnd, MeasureEnd] = [
+				{ price: sourcePoints[0].price, timestamp: sourcePoints[0].timestamp, x: point0.x, y: point0.y },
+				{ price: sourcePoints[1].price, timestamp: sourcePoints[1].timestamp, x: point1.x, y: point1.y },
+			];
+			const style: MeasureStyle = { range: options.priceRange, stats: options.stats, font: options.text.font };
+			const measure = measureDrawing(this._model, priceScale, ends, style, paneHeight);
+			// Selected: the inside grabs it too (a kept Shift+click measure is picked up mid-box)
+			this._priceRangeRenderer.setData({ ...measure.range, hitTestBackground: this._source.selected() });
+			if (measure.label !== null) {
+				this._labelRendererPermanent.setData({ text: measure.label.text, points: [measure.label.point] });
+				compositeRenderer.append(this._labelRendererPermanent);
 			}
-			// long - label at top
-			else if (point0.y > point1.y) {
-				labelOptionsPermanent.box.alignment.vertical = BoxVerticalAlignment.Top;
-
-				if (firstValue !== null) {
-					const price0 = Number(priceScale.formatPrice(priceScale.coordinateToPrice(point0.y, firstValue), firstValue));
-					const price1 = Number(priceScale.formatPrice(priceScale.coordinateToPrice(point1.y, firstValue), firstValue));
-					const priceDifference = price1 - price0;
-					const percentageChange = toPercent(price1, price0);
-
-					labelOptionsPermanent.value = `+${priceDifference.toFixed(2)} (+${percentageChange.toFixed(2)}%)`;
-				}
-			}
-
-			switch (labelOptionsPermanent.box.alignment.vertical as BoxVerticalAlignment) {
-				case BoxVerticalAlignment.Middle:
-					pivotPermanent.y = (minYPermanent + maxYPermanent) / 2 as Coordinate;
-					hoirzontalPaddingPermanent = textHalfSizePermanent;
-					break;
-				case BoxVerticalAlignment.Top:
-					pivotPermanent.y = minYPermanent as Coordinate;
-					break;
-				case BoxVerticalAlignment.Bottom:
-					pivotPermanent.y = maxYPermanent as Coordinate;
-			}
-
-			switch (labelOptionsPermanent.box.alignment.horizontal as BoxHorizontalAlignment) {
-				case BoxHorizontalAlignment.Center:
-					pivotPermanent.x = (minXPermanent + maxXPermanent) / 2 as Coordinate;
-					break;
-				case BoxHorizontalAlignment.Left:
-					pivotPermanent.x = minXPermanent as Coordinate;
-					break;
-				case BoxHorizontalAlignment.Right:
-					pivotPermanent.x = maxXPermanent as Coordinate;
-			}
-
-			// const labelOptionsPermanent = deepCopy(options.text);
-			labelOptionsPermanent.box = { ...labelOptionsPermanent.box, padding: { y: textHalfSizePermanent, x: hoirzontalPaddingPermanent } };
-
-			// hardcode font settings
-			labelOptionsPermanent.font.size = 28;
-			// make color whatever the settings color is
-			labelOptionsPermanent.font.color = options.text.font.color;
-			labelOptionsPermanent.font.bold = true;
-
-			// hardcode offset
-			labelOptionsPermanent.box.offset = { x: 0, y: 10 };
-
-			// render the permanent options
-
-			if (labelOptionsPermanent.box.alignment.vertical === BoxVerticalAlignment.Middle) {
-				// if (options.text.forceCalculateMaxLineWidth) {
-				//	labelOptions.wordWrapWidth = maxX - minX - 2 * hoirzontalPadding;
-				// }
-				labelOptionsPermanent.box.maxHeight = maxYPermanent - minYPermanent;
-			}
-
-			this._labelRendererPermanent.setData({ text: labelOptionsPermanent, points: [pivotPermanent] });
-			compositeRenderer.append(this._labelRendererPermanent);
 
 			this._addAnchors(point0, point1, compositeRenderer);
 			this._renderer = compositeRenderer;

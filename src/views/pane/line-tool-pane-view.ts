@@ -2,16 +2,16 @@ import { IInputEventListener, InputEventType, TouchMouseEvent } from '../../gui/
 import { PaneWidget } from '../../gui/pane-widget';
 
 import { ensureNotNull } from '../../helpers/assertions';
-import { clone } from '../../helpers/strict-type-checks';
+import { clone, DeepPartial } from '../../helpers/strict-type-checks';
 
 import { BarPrice } from '../../model/bar';
 import { ChartModel } from '../../model/chart-model';
 import { Coordinate } from '../../model/coordinate';
 import { HitTestResult, HitTestType } from '../../model/hit-test-result';
 import { FirstValue } from '../../model/iprice-data-source';
-import { LineTool, LineToolButtonId, LineToolHitTestData, LineToolPoint } from '../../model/line-tool';
+import { LineTool, LineToolButtonId, LineToolHitTestData, LineToolOptionsInternal, LineToolPoint } from '../../model/line-tool';
 import { LineToolLongShortPosition } from '../../model/line-tool-long-short-position';
-import { LineToolType } from '../../model/line-tool-options';
+import { BoxHorizontalAlignment, LineToolType, TextAlignment, TextOptions } from '../../model/line-tool-options';
 import { PaneCursorType } from '../../model/pane';
 import { Point } from '../../model/point';
 import { PriceScale } from '../../model/price-scale';
@@ -43,6 +43,8 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 	protected _mouseDownHit: boolean = false;
 	protected _lineAnchorRenderers: LineAnchorRenderer[] = [];
 	protected _renderer: IPaneRenderer | null = null;
+	// Where the label's left / center / right spots lie (start and end), set by tools with a text label
+	protected _labelSpan: [Point, Point] | null = null;
 	protected _onMouseDownInitialPoints: AnchorPoint[] = [];
 	private _isFlipped: boolean = false;
 
@@ -380,6 +382,33 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 	protected _hitTest(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, point: Point): HitTestResult<LineToolHitTestData> | null {
 		if (!this._renderer?.hitTest) { return null; }
 		return this._renderer.hitTest(point.x, point.y, ctx) as HitTestResult<LineToolHitTestData> | null;
+	}
+
+	// Text added by double-click starts at the label spot (left, center or right) closest to the
+	// click, and the label is laid out again there. Returns the alignment to put back if the edit
+	// ends with no text, or null when the tool already has text or nothing moved.
+	protected _alignNewTextToClick(click: Point): DeepPartial<TextOptions> | null {
+		const text = (this._source.options() as LineToolOptionsInternal<'TrendLine'>).text;
+		if (text.value || this._labelSpan === null) { return null; }
+
+		const [from, to] = this._labelSpan;
+		const dx = to.x - from.x;
+		const dy = to.y - from.y;
+		const lengthSquared = dx * dx + dy * dy;
+		// 0 at the start of the span, 1 at the end: the middle half is closest to the center spot
+		const along = lengthSquared === 0 ? 0.5 : ((click.x - from.x) * dx + (click.y - from.y) * dy) / lengthSquared;
+		const horizontal = along < 0.25 ? BoxHorizontalAlignment.Left : along > 0.75 ? BoxHorizontalAlignment.Right : BoxHorizontalAlignment.Center;
+		const alignment = horizontal === BoxHorizontalAlignment.Left
+			? TextAlignment.Left : horizontal === BoxHorizontalAlignment.Right
+				? TextAlignment.Right : TextAlignment.Center;
+		if (horizontal === text.box.alignment.horizontal && alignment === text.alignment) { return null; }
+
+		// Same two settings the host app's Left / Center / Right buttons change
+		const previous: DeepPartial<TextOptions> = { alignment: text.alignment, box: { alignment: { horizontal: text.box.alignment.horizontal } } };
+		this._source.applyOptions({ text: { alignment, box: { alignment: { horizontal } } } });
+		const pane = this._model.paneForSource(this._source);
+		if (pane !== null) { this.renderer(pane.height(), pane.width()); }
+		return previous;
 	}
 
 	// Drag-handle radius: enlarged for touch (easier to grab with a finger), normal for mouse.

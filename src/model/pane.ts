@@ -270,6 +270,11 @@ export class Pane implements IDestroyable {
 		priceScale.endScale();
 	}
 
+	public zoomPrice(priceScale: PriceScale, scaleCoeff: number): void {
+		priceScale.zoomAroundCenter(scaleCoeff);
+		this.updateAllSources();
+	}
+
 	public startScrollPrice(priceScale: PriceScale, x: number): void {
 		priceScale.startScroll(x);
 	}

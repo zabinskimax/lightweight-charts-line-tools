@@ -7,6 +7,7 @@ import { clone, merge } from '../../helpers/strict-type-checks';
 import { AnchoredVolumeProfileToolOptions, BoxHorizontalAlignment, BoxVerticalAlignment, BrushToolOptions, CalloutToolOptions, CircleToolOptions, CrossLineToolOptions, CyclicLinesToolOptions, DateRangeToolOptions, EllipseToolOptions, FibCirclesToolOptions, FibRetracementLevel, FibRetracementToolOptions, FibSpiralToolOptions, FixedRangeVolumeProfileToolOptions, GannBoxToolOptions, GannFanToolOptions, HighlighterToolOptions, HorizontalLineToolOptions, LineJoin, LongShortPositionToolOptions, MarketDepthToolOptions, ParallelChannelToolOptions, PathToolOptions, PatternToolOptions, PitchforkToolOptions, PriceLabelToolOptions, PriceRangeToolOptions, RectangleToolOptions, TextAlignment, TextOptions, TextToolOptions, TradeEntryLineToolOptions, TradePendingOrderLineToolOptions, TradeStopLossLineToolOptions, TradeTakeProfitLineToolOptions, TrendLineToolOptions, TriangleToolOptions, VerticalLineToolOptions, TrendBasedFibExtensionToolOptions, FibChannelToolOptions, FibTimeZoneToolOptions, FibSpeedResistanceFanToolOptions, TrendBasedFibTimeToolOptions, FibWedgeToolOptions, PitchfanToolOptions, FibSpeedResistanceArcsToolOptions, EmojiToolOptions, VisibleRangeVolumeProfileToolOptions } from '../../model/line-tool-options';
 
 import { LineEnd, LineStyle } from '../..';
+import { measureStatsDefaults } from './measure-stats-defaults';
 
 export const TextDefaults: TextOptions = {
 	value: '',
@@ -129,6 +130,8 @@ export const TradeEntryLineOptionDefaults: TradeEntryLineToolOptions = {
 	pillPaddingX: 10,
 	pillPaddingY: 4,
 	showCloseButton: true,
+	showSkipButton: false,
+	skipButtonMode: 'skip',
 	showSpawnTP: true,
 	showSpawnSL: true,
 	line: {
@@ -154,6 +157,8 @@ export const TradeTakeProfitLineOptionDefaults: TradeTakeProfitLineToolOptions =
 	pillPaddingX: 10,
 	pillPaddingY: 4,
 	showCloseButton: false,
+	showSkipButton: false,
+	skipButtonMode: 'skip',
 	showSpawnTP: false,
 	showSpawnSL: false,
 	line: {
@@ -183,6 +188,8 @@ export const TradePendingOrderLineOptionDefaults: TradePendingOrderLineToolOptio
 	// around the order before it fills. Hide via applyOptions once your app
 	// has created the TP/SL tools.
 	showCloseButton: true,
+	showSkipButton: false,
+	skipButtonMode: 'skip',
 	showSpawnTP: true,
 	showSpawnSL: true,
 	line: {
@@ -208,6 +215,8 @@ export const TradeStopLossLineOptionDefaults: TradeStopLossLineToolOptions = {
 	pillPaddingX: 10,
 	pillPaddingY: 4,
 	showCloseButton: false,
+	showSkipButton: false,
+	skipButtonMode: 'skip',
 	showSpawnTP: false,
 	showSpawnSL: false,
 	line: {
@@ -379,6 +388,7 @@ export const PriceRangeOptionDefaults: PriceRangeToolOptions = {
 		centerHorizontalLineWidth: 1,
 		centerHorizontalLineStyle: LineStyle.Dotted,
 	},
+	stats: clone(measureStatsDefaults),
 	text: TextDefaults,
 };
 

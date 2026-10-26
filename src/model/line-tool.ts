@@ -43,7 +43,7 @@ export interface LineToolHitTestData {
 /**
  * Identifies which pill button (on the trade-line tools) was clicked.
  */
-export type LineToolButtonId = 'close' | 'addTP' | 'addSL';
+export type LineToolButtonId = 'close' | 'skip' | 'addTP' | 'addSL';
 
 /**
  * Hit-test payload returned when a trade-line pill button glyph is hit.

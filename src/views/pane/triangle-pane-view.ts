@@ -53,20 +53,19 @@ export class TrianglePaneView extends LineToolPaneView {
 	}
 
 	protected override _onMouseDoubleClick(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, originPoint: Point, appliedPoint: Point, event: TouchMouseEvent): boolean {
-		if (this._source.options().editable === false) {
+		if (this._source.options().editable === false || this._source.options().locked) {
 			return false;
 		}
 
 		const options = this._source.options() as LineToolOptionsInternal<'Triangle'>;
-		if (!options.text.value) {
-			return false;
-		}
 
-		// Hit test specifically on the label, not the entire tool
-		if (this._labelRenderer.hitTest(originPoint.x, originPoint.y)) {
+		// Anywhere on the selected tool (line, label or handle), with or without text yet
+		if (this._source.selected() && this._hitTest(paneWidget, ctx, originPoint)) {
 			if (this._textEditor) {
 				this._textEditor.destroy();
 			}
+
+			const previousAlignment = this._alignNewTextToClick(originPoint);
 
 			const rect = this._labelRenderer.textRect();
 			const pixelRatio = ctx.canvas.width / ctx.canvas.getBoundingClientRect().width;
@@ -105,7 +104,10 @@ export class TrianglePaneView extends LineToolPaneView {
 						this._source.applyOptions({
 							text: { value: newValue },
 						});
+						// Like a finished drag, so the host app records undo and syncs its panel and charts
+						this.getSelectedAndFireAfterEdit(paneWidget, 'lineToolEdited', this._source.id());
 					} else {
+						if (previousAlignment) { this._source.applyOptions({ text: previousAlignment }); }
 						this._source.updateAllViews();
 					}
 					this._textEditor?.destroy();
@@ -113,6 +115,7 @@ export class TrianglePaneView extends LineToolPaneView {
 				},
 				onCancel: () => {
 					this._source.setEditing(false);
+					if (previousAlignment) { this._source.applyOptions({ text: previousAlignment }); }
 					this._source.updateAllViews();
 					this._textEditor?.destroy();
 					this._textEditor = null;
@@ -176,7 +179,8 @@ export class TrianglePaneView extends LineToolPaneView {
 	}
 
 	private _updateLabelRenderer(options: LineToolOptionsInternal<'Triangle'>, compositeRenderer: CompositeRenderer): void {
-		if (this._points.length !== 3 || !options.text.value) {
+		// Selected tools lay out an empty label too (one blank line), so a double-click opens the text editor where the text will go
+		if (this._points.length !== 3 || (!options.text.value && !this._source.selected())) {
 			return;
 		}
 
@@ -188,6 +192,7 @@ export class TrianglePaneView extends LineToolPaneView {
 		const maxX = Math.max(point0.x, point1.x, point2.x);
 		const minY = Math.min(point0.y, point1.y, point2.y);
 		const maxY = Math.max(point0.y, point1.y, point2.y);
+		this._labelSpan = [new Point(minX, minY), new Point(maxX, minY)];
 
 		const pivot = point0.clone();
 		const textHalfSize = options.text.font.size / 3;
@@ -218,12 +223,15 @@ export class TrianglePaneView extends LineToolPaneView {
 
 		const labelOptions = deepCopy(options.text);
 		labelOptions.box = { ...labelOptions.box, padding: { y: textHalfSize, x: hoirzontalPadding } };
+		labelOptions.value ||= ' ';
 
 		if (options.text.box.alignment.vertical === BoxVerticalAlignment.Middle) {
 			labelOptions.box.maxHeight = maxY - minY;
 		}
 
 		this._labelRenderer.setData({ text: labelOptions, points: [pivot], editing: !!this._textEditor });
-		compositeRenderer.append(this._labelRenderer);
+		if (options.text.value) {
+			compositeRenderer.append(this._labelRenderer);
+		}
 	}
 }

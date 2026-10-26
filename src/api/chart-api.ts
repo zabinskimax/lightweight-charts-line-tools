@@ -769,6 +769,10 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 		return this._chartWidget.model().lineToolCreator().isLocked();
 	}
 
+	public clearQuickMeasure(): void {
+		this._chartWidget.model().quickMeasure().clear();
+	}
+
 	public setActiveLineTool<T extends LineToolType>(name: T, options?: LineToolPartialOptionsMap[T]): void {
 		this._chartWidget.model().lineToolCreator().setActiveLineTool(name, options);
 	}

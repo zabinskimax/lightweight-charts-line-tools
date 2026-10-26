@@ -71,10 +71,14 @@ export class PriceRangeRenderer implements IPaneRenderer {
 
 		ctx.save();
 		const scaledBorderWidth = borderWidth ? Math.max(1, Math.floor(borderWidth * pixelRatio)) : 0;
-		const arrowSize = 10; // Customize the arrow size
+		const arrowSize = Math.round(6 * pixelRatio);
 		const borderStyle = this._data.border?.style || LineStyle.Solid;
 		const [point0, point1] = this._getPointsInPhysicalSpace(pixelRatio);
 		const { left, right } = this._data.extend || {};
+		// The arrows point from the first point to the second: up or down, left or right.
+		const [start, end] = this._data.points;
+		const endAbove = end.y < start.y;
+		const endLeft = end.x < start.x;
 
 		// Draw the filled background
 		if (background !== undefined) {
@@ -102,61 +106,45 @@ export class PriceRangeRenderer implements IPaneRenderer {
 			ctx.moveTo(x1 - (left ? adjustX : 0), point1.y + adjustX);
 			ctx.lineTo(x2 + (right ? adjustX : 0), point1.y + adjustX);
 
-			// Draw the vertical line in the center
+			// Draw the vertical line in the center, arrow at the second point's end
 			if (this._data.showCenterVerticalLine) {
 				const centerX = (point0.x + point1.x) / 2;
 				ctx.moveTo(centerX, point0.y);
 				ctx.lineTo(centerX, point1.y);
 
-				// Calculate the initial y point for the arrow's tip
-				let arrowInitialY = 0;
-
-				// difference y between points
-				const yDiff = Math.abs(point0.y - point1.y);
-
-				// arrow at top of box
-				if ((point0.y >= point1.y) && (yDiff > arrowSize)) {
-					arrowInitialY = point1.y + scaledBorderWidth;
-					// Draw the arrow
-					ctx.moveTo(centerX - arrowSize, arrowInitialY + arrowSize);
-					ctx.lineTo(centerX, arrowInitialY);
-					ctx.lineTo(centerX + arrowSize, arrowInitialY + arrowSize);
-				} else if ((point0.y < point1.y) && (yDiff > arrowSize)) {
-					// Arrow at bottom of box
-					arrowInitialY = point1.y - scaledBorderWidth;
-					// Draw the arrow
-					ctx.moveTo(centerX - arrowSize, arrowInitialY - arrowSize);
-					ctx.lineTo(centerX, arrowInitialY);
-					ctx.lineTo(centerX + arrowSize, arrowInitialY - arrowSize);
+				if (point1.y - point0.y > arrowSize) {
+					const tipY = endAbove ? point0.y + scaledBorderWidth : point1.y - scaledBorderWidth;
+					const baseY = endAbove ? tipY + arrowSize : tipY - arrowSize;
+					ctx.moveTo(centerX - arrowSize, baseY);
+					ctx.lineTo(centerX, tipY);
+					ctx.lineTo(centerX + arrowSize, baseY);
 				}
 			}
 
 			ctx.stroke();
 		}
 
-		// draw he horizontal line in the price range
-		if (this._data.showCenterHorizontalLine) {
-			if (borderColor !== undefined && borderWidth > 0) {
-				// console.log(this._data);
-				// console.log('creating horizontal line in price range');
+		// Draw the horizontal line in the price range, arrow at the second point's side
+		if (this._data.showCenterHorizontalLine && borderColor !== undefined && borderWidth > 0) {
+			const scaledWidthHorizontal = this._data.centerHorizontalLineWidth ? Math.max(1, Math.floor(this._data.centerHorizontalLineWidth * pixelRatio)) : 0;
+			const centerY = (point0.y + point1.y) / 2;
+			ctx.lineWidth = scaledWidthHorizontal;
+			ctx.strokeStyle = borderColor;
+
+			ctx.beginPath();
+			setLineStyle(ctx, this._data.centerHorizontalLineStyle as LineStyle);
+			ctx.moveTo(point0.x, centerY);
+			ctx.lineTo(point1.x, centerY);
+			ctx.stroke();
+
+			if (point1.x - point0.x > arrowSize * 2) {
+				const tipX = endLeft ? point0.x + scaledBorderWidth : point1.x - scaledBorderWidth;
+				const baseX = endLeft ? tipX + arrowSize : tipX - arrowSize;
 				ctx.beginPath();
-				setLineStyle(ctx, this._data.centerHorizontalLineStyle as LineStyle);
-
-				const scaledBorderWidthHorizontal = this._data.centerHorizontalLineWidth ? Math.max(1, Math.floor(this._data.centerHorizontalLineWidth * pixelRatio)) : 0;
-				ctx.lineWidth = scaledBorderWidthHorizontal;
-				ctx.strokeStyle = borderColor;
-
-				const adjustX = 0.5 * scaledBorderWidth;
-
-				const leftYCenter = (point0.y + point1.y) / 2;
-				const leftX = point0.x;
-				const rightYCenter = (point0.y + point1.y) / 2;
-				const rightX = point1.x;
-
-				// Draw the horizontal center line
-				ctx.moveTo(leftX - (left ? adjustX : 0), leftYCenter);
-				ctx.lineTo(rightX + (right ? adjustX : 0), rightYCenter);
-
+				setLineStyle(ctx, LineStyle.Solid);
+				ctx.moveTo(baseX, centerY - arrowSize);
+				ctx.lineTo(tipX, centerY);
+				ctx.lineTo(baseX, centerY + arrowSize);
 				ctx.stroke();
 			}
 		}

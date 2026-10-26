@@ -29,6 +29,10 @@ export interface TradeLinePanePillRendererData {
 	paddingX: number;
 	paddingY: number;
 	showClose: boolean;
+	/** A small pill just right of this one with a skip-forward icon. */
+	showSkip: boolean;
+	/** The skip pill shows a stop square instead. */
+	skipStop: boolean;
 	showSpawnTP: boolean;
 	showSpawnSL: boolean;
 }
@@ -42,12 +46,19 @@ const SPAWN_TAB_GAP = 5; // vertical gap between pill edge and spawn tab
 const SPAWN_TAB_PADDING_X = 6;
 const SPAWN_TAB_PADDING_Y = 2;
 const SPAWN_TAB_BORDER = 1;
+const SKIP_PILL_GAP = 6; // between the pill and the skip pill
+const SKIP_PILL_WIDTH = 23; // the skip pill: the icon plus 7 px each side
+const SKIP_ICON_SCALE = 0.5; // icon height as a share of the font size, like the × glyph
+const SKIP_TRIANGLE_WIDTH = 0.55; // each triangle's width as a share of the icon height
+const SKIP_BAR_WIDTH = 1.2;
+const SKIP_BAR_GAP = 0.4;
 
 export class TradeLinePanePillRenderer implements IPaneRenderer {
 	private _data: TradeLinePanePillRendererData | null = null;
 	private _hitRect: PillRect | null = null;
 	// Sub-region rects (logical pane px) for the clickable glyphs, captured at draw time.
 	private _closeRect: PillRect | null = null;
+	private _skipRect: PillRect | null = null;
 	private _spawnTPRect: PillRect | null = null;
 	private _spawnSLRect: PillRect | null = null;
 
@@ -55,6 +66,7 @@ export class TradeLinePanePillRenderer implements IPaneRenderer {
 		this._data = data;
 		this._hitRect = null;
 		this._closeRect = null;
+		this._skipRect = null;
 		this._spawnTPRect = null;
 		this._spawnSLRect = null;
 	}
@@ -84,17 +96,10 @@ export class TradeLinePanePillRenderer implements IPaneRenderer {
 			const right = centerX + pillWidth / 2;
 			const top = data.y - pillHeight / 2;
 			const bottom = data.y + pillHeight / 2;
-			const radius = pillHeight / 2;
 
 			// capsule body
 			ctx.fillStyle = data.background;
-			ctx.beginPath();
-			ctx.moveTo(left + radius, top);
-			ctx.lineTo(right - radius, top);
-			ctx.arc(right - radius, data.y, radius, -Math.PI / 2, Math.PI / 2);
-			ctx.lineTo(left + radius, bottom);
-			ctx.arc(left + radius, data.y, radius, Math.PI / 2, -Math.PI / 2);
-			ctx.closePath();
+			this._capsulePath(ctx, left, top, pillWidth, pillHeight);
 			ctx.fill();
 
 			// main label text (left-aligned within its slot)
@@ -122,6 +127,16 @@ export class TradeLinePanePillRenderer implements IPaneRenderer {
 				this._closeRect = { x: separatorX, y: top, w: right - separatorX, h: pillHeight };
 			}
 
+			// Skip button: its own small pill in the same colors, just right of this one
+			if (data.showSkip) {
+				const skipLeft = right + SKIP_PILL_GAP;
+				ctx.fillStyle = data.background;
+				this._capsulePath(ctx, skipLeft, top, SKIP_PILL_WIDTH, pillHeight);
+				ctx.fill();
+				this._drawSkipIcon(ctx, pixelRatio, skipLeft + SKIP_PILL_WIDTH / 2, data, mainFont);
+				this._skipRect = { x: skipLeft, y: top, w: SKIP_PILL_WIDTH, h: pillHeight };
+			}
+
 			// outline-style spawn tabs above/below
 			ctx.font = spawnFont;
 			if (data.showSpawnTP) {
@@ -141,6 +156,8 @@ export class TradeLinePanePillRenderer implements IPaneRenderer {
 		// distinguishable (HitTestType.Custom + button payload) from a move (MovePoint).
 		const closeHit = this._hitButton(x, y, this._closeRect, 'close');
 		if (closeHit !== null) { return closeHit; }
+		const skipHit = this._hitButton(x, y, this._skipRect, 'skip');
+		if (skipHit !== null) { return skipHit; }
 		const tpHit = this._hitButton(x, y, this._spawnTPRect, 'addTP');
 		if (tpHit !== null) { return tpHit; }
 		const slHit = this._hitButton(x, y, this._spawnSLRect, 'addSL');
@@ -150,6 +167,58 @@ export class TradeLinePanePillRenderer implements IPaneRenderer {
 		if (rect === null) { return null; }
 		if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) { return null; }
 		return new HitTestResult<LineToolButtonHitData>(HitTestType.MovePoint);
+	}
+
+	// A capsule (fully rounded ends) path; the caller fills it.
+	private _capsulePath(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number): void {
+		const radius = height / 2;
+		const midY = top + radius;
+		ctx.beginPath();
+		ctx.moveTo(left + radius, top);
+		ctx.lineTo(left + width - radius, top);
+		ctx.arc(left + width - radius, midY, radius, -Math.PI / 2, Math.PI / 2);
+		ctx.lineTo(left + radius, top + height);
+		ctx.arc(left + radius, midY, radius, Math.PI / 2, -Math.PI / 2);
+		ctx.closePath();
+	}
+
+	// The skip-forward icon (two triangles and a bar), or a stop square, sized like
+	// the × glyph and centred on the ×'s own ink middle (the glyph sits a little
+	// above the pill's middle), with its edges on whole device pixels.
+	private _drawSkipIcon(ctx: CanvasRenderingContext2D, pixelRatio: number, centerX: number, data: TradeLinePanePillRendererData, font: string): void {
+		ctx.font = font;
+		ctx.textBaseline = 'middle';
+		const glyph = ctx.measureText(CLOSE_GLYPH);
+		const middle = data.y + (glyph.actualBoundingBoxDescent - glyph.actualBoundingBoxAscent) / 2;
+		const size = Math.round(data.fontSize * SKIP_ICON_SCALE) - (data.skipStop ? 1 : 0);
+		const sizeDev = Math.round(size * pixelRatio);
+		const top = Math.round(middle * pixelRatio - sizeDev / 2) / pixelRatio;
+		const height = sizeDev / pixelRatio;
+		ctx.fillStyle = data.color;
+
+		if (data.skipStop) {
+			const left = Math.round((centerX - height / 2) * pixelRatio) / pixelRatio;
+			ctx.fillRect(left, top, height, height);
+			return;
+		}
+
+		const triangleDev = Math.max(2, Math.round(height * SKIP_TRIANGLE_WIDTH * pixelRatio));
+		const barDev = Math.max(1, Math.round(SKIP_BAR_WIDTH * pixelRatio));
+		const gapDev = Math.round(SKIP_BAR_GAP * pixelRatio);
+		const x = Math.round(centerX * pixelRatio - (2 * triangleDev + gapDev + barDev) / 2) / pixelRatio;
+		const w = triangleDev / pixelRatio;
+		const middleY = top + height / 2;
+		ctx.beginPath();
+		ctx.moveTo(x, top);
+		ctx.lineTo(x + w, middleY);
+		ctx.lineTo(x, top + height);
+		ctx.closePath();
+		ctx.moveTo(x + w, top);
+		ctx.lineTo(x + 2 * w, middleY);
+		ctx.lineTo(x + w, top + height);
+		ctx.closePath();
+		ctx.fill();
+		ctx.fillRect(x + 2 * w + gapDev / pixelRatio, top, barDev / pixelRatio, height);
 	}
 
 	private _hitButton(x: number, y: number, rect: PillRect | null, button: LineToolButtonId): HitTestResult<LineToolButtonHitData> | null {

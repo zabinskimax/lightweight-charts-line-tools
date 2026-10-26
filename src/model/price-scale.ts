@@ -690,6 +690,21 @@ export class PriceScale {
 		this._priceRangeSnapshot = null;
 	}
 
+	// one-shot scale (mouse wheel on the axis); leaves any drag snapshot alone
+	public zoomAroundCenter(scaleCoeff: number): void {
+		if (this.isPercentage() || this.isIndexedTo100() || this.isEmpty()) {
+			return;
+		}
+
+		this.setMode({
+			autoScale: false,
+		});
+
+		const newPriceRange = ensureNotNull(this.priceRange()).clone();
+		newPriceRange.scaleAroundCenter(scaleCoeff);
+		this.setPriceRange(newPriceRange);
+	}
+
 	public startScroll(x: number): void {
 		if (this.isAutoScale()) {
 			return;

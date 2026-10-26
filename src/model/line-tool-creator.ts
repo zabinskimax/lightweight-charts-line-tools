@@ -34,6 +34,8 @@ export class LineToolCreator implements IInputEventListener {
 		// so toggling the lock mid-session picks up the most recent tool.
 		this._lockedType = lineToolType;
 		this._lockedOptions = this._activeOptions;
+		// A Shift+click measurement in progress would take the click meant for the new drawing
+		this._model.quickMeasure().clear();
 
 		this._model.dataSources().forEach((source: IDataSource) => {
 			if (source instanceof LineTool) {

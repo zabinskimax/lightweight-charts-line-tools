@@ -592,6 +592,10 @@ export class PaneWidget implements IDestroyable, MouseEventHandlers {
 
 		const ctx = getContext2D(this.getImage());
 
+		// Shift+click measuring goes first: a click that starts, ends or removes a measurement is
+		// consumed, so it doesn't also select a drawing or scroll the chart
+		this._model().quickMeasure().onInputEvent(this, ctx, type, event);
+
 		// if (this._model().lineToolCreator().hasActiveToolLine()) {
 		this._model().lineToolCreator().onInputEvent(this, ctx, type, event);
 		// }

@@ -19,13 +19,14 @@ import { IPriceDataSource } from './iprice-data-source';
 import { ColorType, LayoutOptions, LayoutOptionsInternal } from './layout-options';
 import { LineTool, LineToolButtonId, LineToolExport, LineToolPoint } from './line-tool';
 import { LineToolCreator } from './line-tool-creator';
-import { LineToolOptionsMap, LineToolType } from './line-tool-options';
+import { LineToolOptionsMap, LineToolType, MeasureStatsOptions } from './line-tool-options';
 import { LineTools } from './line-tools';
 import { LocalizationOptions } from './localization-options';
 import { Magnet } from './magnet';
 import { DEFAULT_STRETCH_FACTOR, Pane } from './pane';
 import { Point } from './point';
 import { PriceScale, PriceScaleOptions } from './price-scale';
+import { QuickMeasure } from './quick-measure';
 import { Series, SeriesOptionsInternal } from './series';
 import { SeriesOptionsMap, SeriesType } from './series-options';
 import { LogicalRange, TimePointIndex, TimeScalePoint } from './time-data';
@@ -304,6 +305,46 @@ export interface PositionToolOptions {
 }
 
 /**
+ * Shift + click measuring on the main pane, like TradingView: the click starts a measurement that
+ * follows the crosshair, the next click (or the release of a Shift+drag) ends it, and the click after
+ * that or Escape removes it. It is never a drawing, so it is not selected, exported or saved.
+ */
+export interface QuickMeasureOptions {
+	/**
+	 * Turns Shift + click measuring on.
+	 *
+	 * @defaultValue `false`
+	 */
+	enabled: boolean;
+
+	/**
+	 * What the label shows, and the up/down colors of the lines and the fill.
+	 */
+	stats: MeasureStatsOptions;
+
+	/**
+	 * Line, arrow and label color while `stats.directionColors` is off.
+	 *
+	 * @defaultValue `'#9c27b0'`
+	 */
+	lineColor: string;
+
+	/**
+	 * Fill color while `stats.fillDirectionColors` is off.
+	 *
+	 * @defaultValue `'rgba(156, 39, 176, 0.2)'`
+	 */
+	fillColor: string;
+
+	/**
+	 * Label font size in pixels.
+	 *
+	 * @defaultValue `12`
+	 */
+	fontSize: number;
+}
+
+/**
  * Structure describing options of the chart. Series options are to be set separately
  */
 export interface ChartOptions {
@@ -408,6 +449,11 @@ export interface ChartOptions {
 	 */
 	positionTool: PositionToolOptions;
 
+	// eslint-disable-next-line tsdoc/syntax
+	/** @inheritDoc QuickMeasureOptions
+	 */
+	quickMeasure: QuickMeasureOptions;
+
 }
 
 export type ChartOptionsInternal =
@@ -436,6 +482,7 @@ export class ChartModel implements IDestroyable {
 	private readonly _timeScale: TimeScale;
 	private readonly _panes: Pane[] = [];
 	private readonly _lineToolCreator: LineToolCreator;
+	private readonly _quickMeasure: QuickMeasure;
 	private readonly _crosshair: Crosshair;
 	private readonly _magnet: Magnet;
 	private readonly _watermark: Watermark;
@@ -471,6 +518,7 @@ export class ChartModel implements IDestroyable {
 		this._magnet = new Magnet(options.crosshair);
 		this._watermark = new Watermark(this, options.watermark);
 		this._lineToolCreator = new LineToolCreator(this);
+		this._quickMeasure = new QuickMeasure(this);
 
 		this.createPane();
 		this._panes[0].setStretchFactor(DEFAULT_STRETCH_FACTOR * 2);
@@ -550,6 +598,10 @@ export class ChartModel implements IDestroyable {
 			this._panes.forEach((p: Pane) => p.updateAllSources());
 		}
 
+		if (options.quickMeasure !== undefined && !this._options.quickMeasure.enabled) {
+			this._quickMeasure.clear();
+		}
+
 		this.fullUpdate();
 	}
 
@@ -611,6 +663,10 @@ export class ChartModel implements IDestroyable {
 
 	public lineToolCreator(): LineToolCreator {
 		return this._lineToolCreator;
+	}
+
+	public quickMeasure(): QuickMeasure {
+		return this._quickMeasure;
 	}
 
 	public crosshairSource(): Crosshair {
@@ -691,6 +747,12 @@ export class ChartModel implements IDestroyable {
 
 	public endScalePrice(pane: Pane, priceScale: PriceScale): void {
 		pane.endScalePrice(priceScale);
+		this._invalidate(this._paneInvalidationMask(pane, InvalidationLevel.Light));
+	}
+
+	public zoomPrice(pane: Pane, priceScale: PriceScale, scaleCoeff: number): void {
+		pane.zoomPrice(priceScale, scaleCoeff);
+		this.updateCrosshair();
 		this._invalidate(this._paneInvalidationMask(pane, InvalidationLevel.Light));
 	}
 
@@ -937,6 +999,7 @@ export class ChartModel implements IDestroyable {
 	}
 
 	public destroy(): void {
+		this._quickMeasure.destroy();
 		this._panes.forEach((p: Pane) => p.destroy());
 		this._panes.length = 0;
 

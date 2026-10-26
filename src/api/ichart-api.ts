@@ -214,6 +214,11 @@ export interface IChartApi {
 	isDrawingToolLocked(): boolean;
 
 	/**
+	 * Removes the Shift+click measurement, if one is showing (see the `quickMeasure` chart option).
+	 */
+	clearQuickMeasure(): void;
+
+	/**
      * Remove a LineTool by its ID.
      */
 	removeLineToolsById(ids: string[]): void;

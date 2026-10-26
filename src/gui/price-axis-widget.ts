@@ -72,6 +72,7 @@ export class PriceAxisWidget implements IDestroyable {
 		this._cell.style.width = '25px';
 		this._cell.style.left = '0';
 		this._cell.style.position = 'relative';
+		this._cell.addEventListener('wheel', this._wheelHandler, { passive: false });
 
 		this._canvasBinding = createBoundCanvas(this._cell, new Size(16, 16));
 		this._canvasBinding.subscribeCanvasConfigured(this._canvasConfiguredHandler);
@@ -113,6 +114,7 @@ export class PriceAxisWidget implements IDestroyable {
 	}
 
 	public destroy(): void {
+		this._cell.removeEventListener('wheel', this._wheelHandler);
 		this._mouseEventHandler.destroy();
 
 		this._topCanvasBinding.unsubscribeCanvasConfigured(this._topCanvasConfiguredHandler);
@@ -671,5 +673,32 @@ export class PriceAxisWidget implements IDestroyable {
 		}
 
 		this._pane.chart().model().lightUpdate();
+	};
+
+	// Wheel over the axis scales prices (TradingView-style) instead of zooming time.
+	// Same permission as dragging the axis; handleScale.mouseWheel stays the time-zoom switch.
+	private readonly _wheelHandler = (event: WheelEvent) => {
+		const priceScale = this._priceScale;
+		if (priceScale === null || priceScale.isEmpty() || priceScale.isPercentage() || priceScale.isIndexedTo100() ||
+			event.deltaY === 0 || !this._pane.chart().options().handleScale.axisPressedMouseMove.price) {
+			return;
+		}
+
+		if (event.cancelable) {
+			event.preventDefault();
+		}
+		// keep the chart widget's wheel handler from zooming time too
+		event.stopPropagation();
+
+		let delta = event.deltaY / 100;
+		if (event.deltaMode === event.DOM_DELTA_PAGE) {
+			delta *= 120;
+		} else if (event.deltaMode === event.DOM_DELTA_LINE) {
+			delta *= 32;
+		}
+
+		// wheel down squeezes the candles, wheel up stretches them, ~10% per notch
+		const step = Math.sign(delta) * Math.min(1, Math.abs(delta));
+		this._pane.chart().model().zoomPrice(this._pane.state(), priceScale, Math.pow(1.1, step));
 	};
 }
