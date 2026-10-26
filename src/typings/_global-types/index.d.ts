@@ -1,4 +1,6 @@
-import { LineStyle } from '../..';
+// A module (for `declare global`) that imports nothing: importing the library's index here pulled
+// every chart file into each composite project (tsc-verify's TS6307 errors).
+export {};
 
 declare global {
 	/**
@@ -28,7 +30,8 @@ declare global {
 	};
 
 	interface CanvasRenderingContext2D extends CanvasCompositing, CanvasDrawImage, CanvasDrawPath, CanvasFillStrokeStyles, CanvasFilters, CanvasImageData, CanvasImageSmoothing, CanvasPath, CanvasPathDrawingStyles, CanvasRect, CanvasShadowStyles, CanvasState, CanvasText, CanvasTextDrawingStyles, CanvasTransform, CanvasUserInterface {
-		lineStyle: LineStyle;
+		// A LineStyle value (renderers/draw-line.ts, the only user)
+		lineStyle: number;
 		mozDash?: number[];
 		webkitLineDash?: number[];
 	}
