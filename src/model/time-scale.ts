@@ -140,7 +140,9 @@ export interface TimeScaleOptions {
 	lockVisibleTimeRangeOnResize: boolean;
 
 	/**
-	 * Prevent the hovered bar from moving when scrolling.
+	 * Zoom from the right edge: a mouse wheel zoom keeps the right offset (the newest bars stay put)
+	 * instead of the bar under the pointer, as TradingView does. Ctrl (Cmd) + wheel and pinch still zoom
+	 * at the pointer.
 	 *
 	 * @defaultValue `false`
 	 */
@@ -667,8 +669,10 @@ export class TimeScale {
 	 * If `rightBarStaysOnScroll` option is disabled, then will be used to restore right offset.
 	 * @param scale - Zoom value (in 1/10 parts of current bar spacing).
 	 * Negative value means zoom out, positive - zoom in.
+	 * @param keepPointInPlace - Keep the bar under `zoomPoint` in place even when `rightBarStaysOnScroll`
+	 * is on (TradingView: Ctrl + wheel and pinch zoom at the pointer, a plain wheel from the right edge).
 	 */
-	public zoom(zoomPoint: Coordinate, scale: number): void {
+	public zoom(zoomPoint: Coordinate, scale: number, keepPointInPlace: boolean = false): void {
 		const floatIndexAtZoomPoint = this._coordinateToFloatIndex(zoomPoint);
 
 		const barSpacing = this.barSpacing();
@@ -677,7 +681,7 @@ export class TimeScale {
 		// zoom in/out bar spacing
 		this.setBarSpacing(newBarSpacing);
 
-		if (!this._options.rightBarStaysOnScroll) {
+		if (keepPointInPlace || !this._options.rightBarStaysOnScroll) {
 			// and then correct right offset to move index under zoomPoint back to its coordinate
 			this.setRightOffset(this.rightOffset() + (floatIndexAtZoomPoint - this._coordinateToFloatIndex(zoomPoint)));
 		}

@@ -124,4 +124,44 @@ describe('TimeScale', () => {
 			expect(ts.timeToIndex({ timestamp: 0.5 as UTCTimestamp }, true)).to.be.equal(1);
 		});
 	});
+
+	describe('zoom', () => {
+		function zoomTimeScale(rightBarStaysOnScroll: boolean): TimeScale {
+			const lastIndex = 499 as TimePointIndex;
+			const ts = new TimeScale(chartModelMock(), { ...timeScaleOptionsDefaults, barSpacing: 10, rightOffset: 0, rightBarStaysOnScroll }, fakeLocalizationOptions);
+			ts.setWidth(500);
+			ts.update(...tsUpdate(lastIndex));
+			ts.setBaseIndex(lastIndex);
+			return ts;
+		}
+
+		it('keeps the bar under the zoom point in place by default', () => {
+			const ts = zoomTimeScale(false);
+			const point = ts.indexToCoordinate(480 as TimePointIndex);
+			ts.zoom(point, 1);
+			expect(ts.barSpacing()).to.be.closeTo(11, 1e-9);
+			expect(ts.indexToCoordinate(480 as TimePointIndex)).to.be.closeTo(point, 1e-3);
+		});
+
+		it('keeps the right offset with rightBarStaysOnScroll, unless told to keep the point', () => {
+			const ts = zoomTimeScale(true);
+			ts.zoom(ts.indexToCoordinate(480 as TimePointIndex), 1);
+			expect(ts.barSpacing()).to.be.closeTo(11, 1e-9);
+			expect(ts.rightOffset()).to.be.equal(0);
+
+			const point = ts.indexToCoordinate(480 as TimePointIndex);
+			ts.zoom(point, 1, true);
+			expect(ts.indexToCoordinate(480 as TimePointIndex)).to.be.closeTo(point, 1e-3);
+		});
+
+		it('keeps a right offset of 10 bars over many wheel steps in and out', () => {
+			const ts = zoomTimeScale(true);
+			ts.setRightOffset(10);
+			const x = ts.indexToCoordinate(450 as TimePointIndex);
+			for (const scale of [1, 1, 1, -1, -1, -1, -1, -1, 1]) {
+				ts.zoom(x, scale);
+				expect(ts.rightOffset()).to.be.equal(10);
+			}
+		});
+	});
 });

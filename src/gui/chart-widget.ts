@@ -511,7 +511,9 @@ export class ChartWidget implements IDestroyable {
 		if (deltaY !== 0 && this._options.handleScale.mouseWheel) {
 			const zoomScale = Math.sign(deltaY) * Math.min(1, Math.abs(deltaY));
 			const scrollPosition = event.clientX - this._element.getBoundingClientRect().left;
-			this.model().zoomTime(scrollPosition as Coordinate, zoomScale);
+			// Ctrl (Cmd) + wheel, and a trackpad pinch (sent as Ctrl + wheel), zoom at the pointer
+			// even when `rightBarStaysOnScroll` makes a plain wheel zoom from the right edge.
+			this.model().zoomTime(scrollPosition as Coordinate, zoomScale, event.ctrlKey || event.metaKey);
 		}
 
 		if (deltaX !== 0 && this._options.handleScroll.mouseWheel) {

@@ -794,8 +794,9 @@ export class ChartModel implements IDestroyable {
 	 *
 	 * @param pointX - X coordinate of the point to apply the zoom (the point which should stay on its place)
 	 * @param scale - Zoom value. Negative value means zoom out, positive - zoom in.
+	 * @param keepPointInPlace - Keep the bar under `pointX` in place even with `rightBarStaysOnScroll` on.
 	 */
-	public zoomTime(pointX: Coordinate, scale: number): void {
+	public zoomTime(pointX: Coordinate, scale: number, keepPointInPlace: boolean = false): void {
 		const timeScale = this.timeScale();
 		if (timeScale.isEmpty() || scale === 0) {
 			return;
@@ -804,7 +805,7 @@ export class ChartModel implements IDestroyable {
 		const timeScaleWidth = timeScale.width();
 		pointX = Math.max(1, Math.min(pointX, timeScaleWidth)) as Coordinate;
 
-		timeScale.zoom(pointX, scale);
+		timeScale.zoom(pointX, scale, keepPointInPlace);
 
 		this.recalculateAllPanes();
 	}

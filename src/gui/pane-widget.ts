@@ -383,7 +383,8 @@ export class PaneWidget implements IDestroyable, MouseEventHandlers {
 		const zoomScale = (scale - this._prevPinchScale) * 5;
 		this._prevPinchScale = scale;
 
-		this._model().zoomTime(middlePoint.x as Coordinate, zoomScale);
+		// A pinch zooms between the fingers, whatever `rightBarStaysOnScroll` says.
+		this._model().zoomTime(middlePoint.x as Coordinate, zoomScale, true);
 	}
 
 	public touchStartEvent(event: MouseEventHandlerTouchEvent): void {
