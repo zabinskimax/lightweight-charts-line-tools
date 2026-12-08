@@ -129,12 +129,12 @@ interface GroupDrag {
 	followers: Follower[];
 	// The drawings to copy, as they were when the drag started; copied once the leader really moves
 	pendingCopies: { tool: LineTool<LineToolType>; exported: LineToolExport<LineToolType> }[] | null;
-	// Whether the leader has moved from where it was grabbed
+	// Whether the leader has moved at all from where it was grabbed: then the press is a drag, the
+	// rest of the group follows, and every moved drawing reports its edit on release
 	moved: boolean;
 }
 
-// How far the dragged drawing must visibly move before a Ctrl/Cmd+drag leaves copies (and before a
-// press counts as a drag, not a click)
+// How far the dragged drawing must visibly move before a Ctrl/Cmd+drag leaves copies
 const DRAG_MIN_OFFSET = 3;
 
 // The offset that shows on screen: a horizontal line only shows its price, a vertical line its time
@@ -232,12 +232,12 @@ export class LineToolGroup {
 		if (now === null) { return; }
 		const dx = now.x - drag.leaderStart.x;
 		const dy = now.y - drag.leaderStart.y;
-		// A press that wobbled past the click distance but hasn't visibly moved the drawing is still a click
-		if (!drag.moved && visibleOffset(String(leader.toolType()), dx, dy) >= DRAG_MIN_OFFSET) {
-			drag.moved = true;
-		}
+		// Until the dragged drawing has moved at all, nothing else moves and the press is still a click
+		if (!drag.moved && dx === 0 && dy === 0) { return; }
+		drag.moved = true;
 
-		if (drag.moved && drag.pendingCopies !== null) {
+		// Copies only once it has visibly moved: a wobble must not stack a copy on the original
+		if (drag.pendingCopies !== null && visibleOffset(String(leader.toolType()), dx, dy) >= DRAG_MIN_OFFSET) {
 			const copies = drag.pendingCopies;
 			drag.pendingCopies = null;
 			if (this._plan !== null && this._plan.kind === PressKind.Toggle && !this._plan.targetWasSelected && this._pane !== null) {

@@ -544,6 +544,69 @@ describe('Drawing multi-selection (LineToolGroup)', () => {
 		});
 	});
 
+	describe('round 3: a group drag the leader moves without a visible offset', () => {
+		const withHorizontalLines = (run: () => void): void => {
+			const registry = LineTools as unknown as Record<string, unknown>;
+			const real = registry.HorizontalLine;
+			registry.HorizontalLine = registry.TestLine;
+			try { run(); } finally { registry.HorizontalLine = real; }
+		};
+
+		it('P1: dragging a horizontal line of a group sideways moves the others, keeps the group and reports every move', () => {
+			s.add('h', 20, {}, 'HorizontalLine'); // y = 80
+			s.click(200, 20);
+			s.click(200, 80, { ctrl: true });
+			s.afterEdit.length = 0;
+			s.press(200, 80);
+			s.drag(206, 80);
+			s.drag(260, 80);
+			s.release();
+			expect(s.time('a')).to.equal(s.time('h'));
+			expect(s.time('a')).to.not.equal(50);
+			expect(s.afterEdit.sort()).to.deep.equal(['lineToolEdited:a', 'lineToolEdited:h']);
+			expect(s.selectedIds()).to.deep.equal(['a', 'h']);
+		});
+
+		it('P2: a 2 px move on a group press moves the others as far and reports them (not a silent click)', () => {
+			s.click(200, 20);
+			s.click(200, 60, { ctrl: true });
+			s.afterEdit.length = 0;
+			s.press(200, 20);
+			s.drag(200, 26);
+			s.drag(201, 28);
+			s.release();
+			expect(s.price('c') - 40).to.equal(s.price('a') - 80);
+			expect(s.afterEdit.sort()).to.deep.equal(['lineToolEdited:a', 'lineToolEdited:c']);
+			expect(s.selectedIds()).to.deep.equal(['a', 'c']);
+		});
+
+		it('a press whose drawing never moves moves nothing else and stays a click', () => {
+			s.click(200, 20);
+			s.click(200, 60, { ctrl: true });
+			s.afterEdit.length = 0;
+			s.press(200, 20);
+			s.drag(200, 26); // the first move only grabs it
+			s.release();
+			expect([s.price('a'), s.price('c')]).to.deep.equal([80, 40]);
+			expect(s.selectedIds()).to.deep.equal(['a']);
+		});
+
+		it('P3: Ctrl+drag of a selected horizontal line sideways: no copy, the group moves and is reported', () => withHorizontalLines(() => {
+			s.add('h', 20, {}, 'HorizontalLine');
+			s.click(200, 20);
+			s.click(200, 80, { ctrl: true });
+			s.afterEdit.length = 0;
+			s.press(200, 80, { ctrl: true });
+			s.drag(206, 80, { ctrl: true });
+			s.drag(260, 80, { ctrl: true });
+			s.release({ ctrl: true });
+			expect(s.tools).to.have.length(4);
+			expect(s.time('a')).to.equal(s.time('h'));
+			expect(s.afterEdit.sort()).to.deep.equal(['lineToolEdited:a', 'lineToolEdited:h']);
+			expect(s.selectedIds()).to.deep.equal(['a', 'h']);
+		}));
+	});
+
 	describe('selection order', () => {
 		it('lists selected drawings in the order they were selected, not the order drawn', () => {
 			s.tools[2].setSelected(true);
