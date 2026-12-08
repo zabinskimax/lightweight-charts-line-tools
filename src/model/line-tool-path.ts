@@ -27,7 +27,8 @@ export class LineToolPath extends LineTool<'Path'> {
 			if (screenPoint0.subtract(screenPoint1).length() < 10) {
 				this._points.pop();
 				this._finished = true;
-				this._selected = true;
+				// through setSelected, so the selection lists it as the last one selected
+				this.setSelected(true);
 				this._lastPoint = null;
 			}
 		}

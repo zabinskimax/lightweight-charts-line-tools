@@ -12,6 +12,8 @@ import { Coordinate } from '../model/coordinate';
 import { IDataSource } from '../model/idata-source';
 import { InvalidationLevel } from '../model/invalidate-mask';
 import { IPriceDataSource } from '../model/iprice-data-source';
+import { LineTool } from '../model/line-tool';
+import { LineToolType } from '../model/line-tool-options';
 import { Pane, PaneCursorType } from '../model/pane';
 import { Point } from '../model/point';
 import { TimePointIndex } from '../model/time-data';
@@ -315,14 +317,16 @@ export class PaneWidget implements IDestroyable, MouseEventHandlers {
 
 		const selectedLineTools = this.state().getSelectedLineTools();
 		if (selectedLineTools.length > 0) {
-			const lineTool = selectedLineTools[0];
+			// The drawing being placed (a path ends on a double-click) if any, else the one selected last:
+			// the selection lists tools in the order they were selected
+			const lineTool = selectedLineTools.find((tool: LineTool<LineToolType>) => tool.creating()) ?? selectedLineTools[selectedLineTools.length - 1];
 			// While linetool is being created, we don't necessarely want to fire the event.
 			// for instance when finishing creating the path linetool.
 			if (lineTool.creating()) {
 				lineTool.setCreating(false);
 			} else {
 				// create a new lineToolExport to make sure that any change in the lineTool exported in not immediately applied.
-				const selectedLineTool = clone(selectedLineTools[0].exportLineToolToLineToolExport());
+				const selectedLineTool = clone(lineTool.exportLineToolToLineToolExport());
 				this._model().fireLineToolsDoubleClick(selectedLineTool);
 			}
 		}

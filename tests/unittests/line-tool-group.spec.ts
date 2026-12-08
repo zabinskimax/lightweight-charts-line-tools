@@ -46,6 +46,7 @@ class TestView extends LineToolPaneView {
 }
 
 interface Scene {
+	creator: { active: boolean };
 	model: ChartModel;
 	group: LineToolGroup;
 	tools: Tool[];
@@ -68,11 +69,13 @@ function makeScene(): Scene {
 	const afterEdit: string[] = [];
 	const actions: LineToolGroupActionParams[] = [];
 	const crosshair = { x: 0, y: 0 };
+	const creator = { active: false };
 	let last = { x: 0, y: 0 };
 
 	const pane = {
 		orderedSources: () => tools,
 		getSelectedLineTools: () => Pane.prototype.getSelectedLineTools.call({ _dataSources: tools }),
+		getAllLineTools: () => tools.slice(),
 		getLineTool: (id: string) => tools.find((t: Tool) => t.id() === id) ?? null,
 		addDataSource: (source: Tool) => { tools.push(source); },
 	};
@@ -85,6 +88,7 @@ function makeScene(): Scene {
 		magnet: () => ({ enable: () => undefined, disable: () => undefined }),
 		updateSource: () => undefined,
 		lightUpdate: () => undefined,
+		lineToolCreator: () => ({ hasActiveToolLine: () => creator.active }),
 		paneForSource: () => pane,
 		timeScale: () => ({ isEmpty: () => false }),
 		options: () => ({ touch: { enlargeHandles: false, handleRadius: 10 } }),
@@ -146,7 +150,7 @@ function makeScene(): Scene {
 	};
 
 	const scene: Scene = {
-		model, group, tools, afterEdit, actions,
+		creator, model, group, tools, afterEdit, actions,
 		add: (id: string, price: number, options: Record<string, unknown> = {}, toolType: string = 'TestLine') => {
 			const tool = make(id, toolType, options, [{ timestamp: 50, price }]);
 			tools.push(tool);
@@ -290,7 +294,7 @@ describe('Drawing multi-selection (LineToolGroup)', () => {
 			expect(s.selectedIds()).to.deep.equal(['a', 'c']);
 		});
 
-		it('one drag is one after-edit notification (one undo step)', () => {
+		it('every moved drawing reports its edit once on release, after all of them have moved', () => {
 			s.click(200, 20);
 			s.click(200, 60, { ctrl: true });
 			s.afterEdit.length = 0;
@@ -298,7 +302,9 @@ describe('Drawing multi-selection (LineToolGroup)', () => {
 			s.drag(200, 65);
 			s.drag(200, 70);
 			s.release();
-			expect(s.afterEdit).to.deep.equal(['lineToolEdited:c']);
+			// the other drawing first (multi-chart sync), then the pressed one; nothing during the drag
+			expect(s.afterEdit).to.deep.equal(['lineToolEdited:a', 'lineToolEdited:c']);
+			expect([s.price('a'), s.price('c')]).to.deep.equal([75, 35]);
 		});
 
 		it('an anchor drag edits only that drawing', () => {
@@ -418,6 +424,68 @@ describe('Drawing multi-selection (LineToolGroup)', () => {
 			expect(s.tools).to.have.length(4);
 			expect(s.price('sl')).to.equal(10);
 			expect(s.actions).to.deep.equal([]);
+		});
+	});
+
+	describe('while a drawing is being placed', () => {
+		it('Ctrl held (the magnet) on a later point of a new drawing does not select the drawing under it', () => {
+			s.click(200, 20);
+			// a drawing still being placed (a path is creating until its double-click)
+			const placing = s.add('new', 0, {}, 'TestLine'); // y = 100, away from the others
+			Object.assign(placing as unknown as { _creating: boolean }, { _creating: true });
+			s.click(200, 40, { ctrl: true });
+			// as without the key: a is not kept, so no group forms
+			expect(s.selectedIds()).to.deep.equal(['b']);
+			expect(s.actions).to.deep.equal([]);
+		});
+
+		it('nor while a drawing tool is armed', () => {
+			s.click(200, 20);
+			s.creator.active = true;
+			s.press(200, 40, { ctrl: true });
+			expect(s.group.holdsSelection()).to.equal(false);
+			s.release({ ctrl: true });
+			s.creator.active = false;
+			expect(s.actions).to.deep.equal([]);
+		});
+	});
+
+	describe('a Ctrl/Cmd press that wobbles', () => {
+		it('past the click distance without moving the drawing: no copy, and the click still toggles', () => {
+			s.click(200, 20);
+			s.press(200, 40, { ctrl: true });
+			s.drag(200, 46, { ctrl: true }); // the first move only grabs the drawing
+			s.release({ ctrl: true });
+			expect(s.tools).to.have.length(3);
+			expect(s.selectedIds()).to.deep.equal(['a', 'b']);
+			expect(s.actions).to.deep.equal([{ action: 'multiSelect', count: 2, lineToolIds: ['a', 'b'] }]);
+		});
+
+		it('on a selected drawing: no copy, and the click takes it out of the selection', () => {
+			s.click(200, 20);
+			s.click(200, 40, { ctrl: true });
+			s.press(200, 40, { ctrl: true });
+			s.drag(200, 46, { ctrl: true });
+			s.release({ ctrl: true });
+			expect(s.tools).to.have.length(3);
+			expect(s.selectedIds()).to.deep.equal(['a']);
+		});
+	});
+
+	describe('on a Mac', () => {
+		beforeEach(() => s.group.setMacPlatform(true));
+
+		it('Ctrl+click (a right-click there) does not add to the selection', () => {
+			s.click(200, 20);
+			s.click(200, 40, { ctrl: true });
+			expect(s.selectedIds()).to.deep.equal(['b']);
+			expect(s.actions).to.deep.equal([]);
+		});
+
+		it('Cmd+click does', () => {
+			s.click(200, 20);
+			s.click(200, 40, { meta: true });
+			expect(s.selectedIds()).to.deep.equal(['a', 'b']);
 		});
 	});
 

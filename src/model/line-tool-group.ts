@@ -1,6 +1,7 @@
 import { InputEventType, TouchMouseEvent } from '../gui/mouse-event-handler';
 import { PaneWidget } from '../gui/pane-widget';
 
+import { isMac } from '../helpers/browsers';
 import { clone } from '../helpers/strict-type-checks';
 
 import { ChartModel } from './chart-model';
@@ -99,6 +100,13 @@ export function planPress(selected: readonly LineTool<LineToolType>[], hit: Line
 	return plain;
 }
 
+/**
+ * The key that groups drawings: Cmd on a Mac (where Ctrl+click is a right-click), Ctrl or Cmd elsewhere.
+ */
+export function isGroupModifier(event: { ctrlKey: boolean; metaKey: boolean }, mac: boolean): boolean {
+	return mac ? event.metaKey : (event.ctrlKey || event.metaKey);
+}
+
 /** Adds a copy of an exported drawing to the pane at the given points (paste and clone share it). */
 export function addLineToolCopy(model: ChartModel, pane: Pane, exported: LineToolExport<LineToolType>, points: LineToolPoint[], priceScaleId: string, selected: boolean): LineTool<LineToolType> {
 	// Clone options and points to avoid shared references
@@ -118,6 +126,10 @@ interface GroupDrag {
 	leader: LineTool<LineToolType>;
 	leaderStart: Point;
 	followers: Follower[];
+	// The drawings to copy, as they were when the drag started; copied once the leader really moves
+	pendingCopies: { tool: LineTool<LineToolType>; exported: LineToolExport<LineToolType> }[] | null;
+	// Whether the leader has moved from where it was grabbed
+	moved: boolean;
 }
 
 function firstScreenPoint(tool: LineTool<LineToolType>): Point | null {
@@ -139,9 +151,16 @@ export class LineToolGroup {
 	private _moved: boolean = false;
 	private _drag: GroupDrag | null = null;
 	private _clonedIds: string[] | null = null;
+	// Cmd is the group key on a Mac (set from the platform; tests change it)
+	private _mac: boolean;
 
 	public constructor(model: ChartModel) {
 		this._model = model;
+		this._mac = isMac();
+	}
+
+	public setMacPlatform(mac: boolean): void {
+		this._mac = mac;
 	}
 
 	public onInputEvent(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, eventType: InputEventType, event?: TouchMouseEvent): void {
@@ -175,13 +194,11 @@ export class LineToolGroup {
 		if (plan === null || plan.target !== leader || this._drag !== null) { return; }
 		if (plan.kind !== PressKind.GroupPress && plan.kind !== PressKind.Toggle) { return; }
 
-		const movers = this._followers.filter((tool: LineTool<LineToolType>) => tool.selected() && this._movesWithGroup(tool));
-		if (plan.kind === PressKind.Toggle) {
-			this._clonedIds = this._leaveCopies([leader, ...movers]);
-		}
-
 		const leaderStart = firstScreenPoint(leader);
 		if (leaderStart === null) { return; }
+		// Ctrl/Cmd+drag on a drawing outside the selection clones it alone; on a selected one, the selection
+		const cloneAlone = plan.kind === PressKind.Toggle && !plan.targetWasSelected;
+		const movers = cloneAlone ? [] : this._followers.filter((tool: LineTool<LineToolType>) => tool.selected() && this._movesWithGroup(tool));
 		const followers: Follower[] = [];
 		movers.forEach((tool: LineTool<LineToolType>) => {
 			const start = tool.points().map((p: LineToolPoint) => tool.pointToScreenPoint(p));
@@ -189,17 +206,35 @@ export class LineToolGroup {
 				followers.push({ tool, start: start as Point[] });
 			}
 		});
-		this._drag = { leader, leaderStart, followers };
+		const pendingCopies = plan.kind === PressKind.Toggle
+			? [leader, ...followers.map((f: Follower) => f.tool)].map((tool: LineTool<LineToolType>) => ({ tool, exported: clone(tool.exportLineToolToLineToolExport()) }))
+			: null;
+		this._drag = { leader, leaderStart, followers, pendingCopies, moved: false };
 	}
 
 	/** Called by the pressed drawing's view after each move of its body: the rest of the group moves as far. */
 	public leaderMoved(leader: LineTool<LineToolType>): void {
 		const drag = this._drag;
-		if (drag === null || drag.leader !== leader || drag.followers.length === 0) { return; }
+		if (drag === null || drag.leader !== leader) { return; }
 		const now = firstScreenPoint(leader);
 		if (now === null) { return; }
 		const dx = now.x - drag.leaderStart.x;
 		const dy = now.y - drag.leaderStart.y;
+		// A press that wobbled past the click distance but hasn't moved the drawing is still a click
+		if (dx === 0 && dy === 0 && !drag.moved) { return; }
+		drag.moved = true;
+
+		if (drag.pendingCopies !== null) {
+			const copies = drag.pendingCopies;
+			drag.pendingCopies = null;
+			if (this._plan !== null && this._plan.kind === PressKind.Toggle && !this._plan.targetWasSelected && this._pane !== null) {
+				// Ctrl/Cmd+drag on a drawing that wasn't selected: it alone is cloned and dragged
+				this._pane.getSelectedLineTools().forEach((tool: LineTool<LineToolType>) => {
+					if (tool !== leader) { tool.setSelected(false); }
+				});
+			}
+			this._clonedIds = this._leaveCopies(copies);
+		}
 
 		drag.followers.forEach((follower: Follower) => {
 			const points = follower.start.map((p: Point) => follower.tool.screenPointToPoint(new Point((p.x + dx) as Coordinate, (p.y + dy) as Coordinate)));
@@ -216,8 +251,13 @@ export class LineToolGroup {
 		if (event.consumed || event.isTouch) { return; }
 
 		const pane = paneWidget.state();
+		// A drawing being placed takes every click until it's done (the creator consumes only the first
+		// one): Ctrl held there is the magnet, not a selection
+		if (this._model.lineToolCreator().hasActiveToolLine() || pane.getAllLineTools().some((tool: LineTool<LineToolType>) => !tool.finished() || tool.creating())) {
+			return;
+		}
 		const selected = pane.getSelectedLineTools();
-		const modifier = event.ctrlKey || event.metaKey;
+		const modifier = isGroupModifier(event, this._mac);
 		// Without the key and without a group, nothing changes: skip the hit test
 		if (!modifier && selected.filter(isGroupableLineTool).length < 2) { return; }
 
@@ -242,40 +282,51 @@ export class LineToolGroup {
 	}
 
 	private _onPressedMove(): void {
-		const plan = this._plan;
-		const firstMove = !this._moved;
 		this._moved = true;
-		if (!firstMove || plan === null || this._pane === null) { return; }
-		if (plan.kind === PressKind.Toggle && !plan.targetWasSelected) {
-			// Ctrl/Cmd+drag on a drawing that wasn't selected: it alone is cloned and dragged
-			this._pane.getSelectedLineTools().forEach((tool: LineTool<LineToolType>) => {
-				if (tool !== plan.target) { tool.setSelected(false); }
-			});
-		}
 	}
 
 	private _onRelease(): void {
 		const plan = this._plan;
 		const pane = this._pane;
+		const drag = this._drag;
 		if (plan !== null && pane !== null) {
-			const target = plan.target;
-			if (!this._moved && target !== null) {
-				if (plan.kind === PressKind.Toggle && plan.targetWasSelected) {
-					target.setSelected(false);
-				} else if (plan.kind === PressKind.Toggle) {
-					const group = pane.getSelectedLineTools().filter(isGroupableLineTool);
-					if (group.length >= 2) {
-						this._model.fireLineToolsGroupAction({ action: 'multiSelect', count: group.length, lineToolIds: group.map((tool: LineTool<LineToolType>) => tool.id()) });
-					}
-				} else if (plan.kind === PressKind.GroupPress) {
-					pane.getSelectedLineTools().forEach((tool: LineTool<LineToolType>) => tool.setSelected(tool === target));
-				}
-				this._model.lightUpdate();
-			} else if (this._clonedIds !== null && this._clonedIds.length > 0) {
-				this._model.fireLineToolsGroupAction({ action: 'clone', count: this._clonedIds.length, lineToolIds: this._clonedIds });
+			// No pointer move, or a body drag that never moved the drawing: a click
+			const clicked = !this._moved || (drag !== null && !drag.moved);
+			if (clicked) {
+				this._releaseClick(plan, pane);
+			} else if (drag !== null && drag.moved) {
+				this._releaseDrag(drag);
 			}
 		}
 		this._reset();
+	}
+
+	private _releaseClick(plan: PressPlan, pane: Pane): void {
+		const target = plan.target;
+		if (target === null) { return; }
+		if (plan.kind === PressKind.Toggle && plan.targetWasSelected) {
+			target.setSelected(false);
+		} else if (plan.kind === PressKind.Toggle) {
+			const group = pane.getSelectedLineTools().filter(isGroupableLineTool);
+			if (group.length >= 2) {
+				this._model.fireLineToolsGroupAction({ action: 'multiSelect', count: group.length, lineToolIds: group.map((tool: LineTool<LineToolType>) => tool.id()) });
+			}
+		} else if (plan.kind === PressKind.GroupPress) {
+			pane.getSelectedLineTools().forEach((tool: LineTool<LineToolType>) => tool.setSelected(tool === target));
+		}
+		this._model.lightUpdate();
+	}
+
+	private _releaseDrag(drag: GroupDrag): void {
+		if (this._clonedIds !== null && this._clonedIds.length > 0) {
+			this._model.fireLineToolsGroupAction({ action: 'clone', count: this._clonedIds.length, lineToolIds: this._clonedIds });
+		}
+		// The other moved drawings report their edit too (multi-chart sync listens to it). The pressed one
+		// reports its own right after; all of them are already where they end, so an undo that snapshots
+		// on the first report records the whole move as one step.
+		drag.followers.forEach((follower: Follower) => {
+			this._model.fireLineToolsAfterEdit(clone(follower.tool.exportLineToolToLineToolExport()), 'lineToolEdited');
+		});
 	}
 
 	private _reset(): void {
@@ -312,15 +363,14 @@ export class LineToolGroup {
 		return view !== null && view.movesByBody();
 	}
 
-	// Leaves a copy of each drawing where it is now. The copy takes the drawing's id, so to the host
+	// Leaves a copy of each drawing where it was when the drag started. The copy takes the drawing's id, so to the host
 	// app the drawing stays put and the one being dragged is the new one. Returns the dragged ids.
-	private _leaveCopies(tools: LineTool<LineToolType>[]): string[] {
+	private _leaveCopies(copies: { tool: LineTool<LineToolType>; exported: LineToolExport<LineToolType> }[]): string[] {
 		const movedIds: string[] = [];
-		tools.forEach((tool: LineTool<LineToolType>) => {
+		copies.forEach(({ tool, exported }: { tool: LineTool<LineToolType>; exported: LineToolExport<LineToolType> }) => {
 			const pane = this._model.paneForSource(tool);
 			const priceScale = tool.priceScale();
 			if (pane === null || priceScale === null) { return; }
-			const exported = tool.exportLineToolToLineToolExport();
 			const copy = addLineToolCopy(this._model, pane, exported, exported.points, priceScale.id(), false);
 			const originalId = tool.id();
 			tool.setId(copy.id());

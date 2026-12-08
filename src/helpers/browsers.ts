@@ -22,3 +22,10 @@ export function isChrome(): boolean {
 	return window.chrome !== undefined;
 }
 
+export function isMac(): boolean {
+	if (!isRunningOnClientSide) {
+		return false;
+	}
+	// eslint-disable-next-line deprecation/deprecation
+	return /Mac/.test(window.navigator.platform);
+}
