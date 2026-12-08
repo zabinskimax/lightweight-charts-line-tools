@@ -503,6 +503,14 @@ export interface IChartApi {
 	unsubscribeLineToolsGroupAction(handler: LineToolsGroupActionEventHandler): void;
 
 	/**
+	 * Whether the press in progress is a drawing group gesture (a Ctrl/Cmd+click or drag on a drawing's
+	 * body, or Ctrl/Cmd on empty chart that keeps a selection, or a press on a drawing of a
+	 * multi-selection). True from mouse-down until mouse-up. Lets the host app tell such a press from
+	 * a Ctrl/Cmd press meant for something else (e.g. its magnet hotkey).
+	 */
+	lineToolGroupHoldsPress(): boolean;
+
+	/**
 	 * Returns API to manipulate a price scale.
 	 *
 	 * @param priceScaleId - ID of the price scale.

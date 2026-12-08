@@ -1070,6 +1070,10 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 		this._lineToolsGroupActionDelegate.unsubscribe(handler);
 	}
 
+	public lineToolGroupHoldsPress(): boolean {
+		return this._chartWidget.model().lineToolGroup().holdsSelection();
+	}
+
 	public priceScale(priceScaleId?: string): IPriceScaleApi {
 		if (priceScaleId === undefined) {
 			warn('Using ChartApi.priceScale() method without arguments has been deprecated, pass valid price scale id instead');

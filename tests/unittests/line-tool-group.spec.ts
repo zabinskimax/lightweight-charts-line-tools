@@ -89,7 +89,7 @@ function makeScene(): Scene {
 		updateSource: () => undefined,
 		lightUpdate: () => undefined,
 		lineToolCreator: () => ({ hasActiveToolLine: () => creator.active }),
-		paneForSource: () => pane,
+		paneForSource: (source: Tool) => (tools.includes(source) ? pane : null),
 		timeScale: () => ({ isEmpty: () => false }),
 		options: () => ({ touch: { enlargeHandles: false, handleRadius: 10 } }),
 		touchInput: () => false,
@@ -486,6 +486,61 @@ describe('Drawing multi-selection (LineToolGroup)', () => {
 			s.click(200, 20);
 			s.click(200, 40, { meta: true });
 			expect(s.selectedIds()).to.deep.equal(['a', 'b']);
+		});
+	});
+
+	describe('round 2', () => {
+		it('tells the host which presses are group gestures (the app keeps its magnet hotkey out of them)', () => {
+			const holds = (x: number, y: number, keys: Keys): boolean => {
+				s.press(x, y, keys);
+				const held = s.group.holdsSelection();
+				s.release(keys);
+				return held;
+			};
+			expect(holds(200, 300, { ctrl: true })).to.equal(false); // empty chart, nothing selected: the magnet's
+			expect(holds(200, 20, { ctrl: true })).to.equal(true); // a drawing's body
+			expect(holds(50, 20, { ctrl: true })).to.equal(false); // its point: a magnet edit of the point
+			expect(holds(200, 300, { ctrl: true })).to.equal(true); // empty chart keeping a selection
+		});
+
+		it('a horizontal line dragged sideways with Ctrl (no visible move) leaves no copy and still toggles', () => {
+			const registry = LineTools as unknown as Record<string, unknown>;
+			const real = registry.HorizontalLine;
+			registry.HorizontalLine = registry.TestLine;
+			try {
+				s.add('h', 20, {}, 'HorizontalLine'); // y = 80
+				s.click(200, 20);
+				s.press(200, 80, { ctrl: true });
+				s.drag(206, 80, { ctrl: true });
+				s.drag(240, 80, { ctrl: true });
+				s.release({ ctrl: true });
+				expect(s.tools).to.have.length(4);
+				expect(s.selectedIds()).to.deep.equal(['a', 'h']);
+			} finally {
+				registry.HorizontalLine = real;
+			}
+		});
+
+		it('a 2 px wobble after the click distance leaves no copy and still toggles', () => {
+			s.click(200, 20);
+			s.press(200, 40, { ctrl: true });
+			s.drag(200, 46, { ctrl: true });
+			s.drag(201, 48, { ctrl: true });
+			s.release({ ctrl: true });
+			expect(s.tools).to.have.length(3);
+			expect(s.selectedIds()).to.deep.equal(['a', 'b']);
+		});
+
+		it('a drawing deleted during a group drag is not reported on release', () => {
+			s.click(200, 20);
+			s.click(200, 60, { ctrl: true });
+			s.afterEdit.length = 0;
+			s.press(200, 20);
+			s.drag(200, 25);
+			s.drag(200, 35);
+			s.tools.splice(s.tools.indexOf(s.tools[2]), 1); // c removed (Delete / Ctrl+Z) mid-drag
+			s.release();
+			expect(s.afterEdit).to.deep.equal(['lineToolEdited:a']);
 		});
 	});
 

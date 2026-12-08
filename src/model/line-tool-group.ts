@@ -89,7 +89,8 @@ export function planPress(selected: readonly LineTool<LineToolType>[], hit: Line
 	}
 	if (modifier) {
 		if (hit === null) {
-			return { kind: PressKind.KeepSelection, target: null, targetWasSelected: false };
+			// Ctrl/Cmd on empty chart keeps a selection; with nothing selected it is not a group press
+			return selected.some(isGroupableLineTool) ? { kind: PressKind.KeepSelection, target: null, targetWasSelected: false } : plain;
 		}
 		// a trade line (or another non-groupable tool) is grabbed alone, as without the key
 		return isGroupableLineTool(hit) ? { kind: PressKind.Toggle, target: hit, targetWasSelected: hit.selected() } : plain;
@@ -130,6 +131,17 @@ interface GroupDrag {
 	pendingCopies: { tool: LineTool<LineToolType>; exported: LineToolExport<LineToolType> }[] | null;
 	// Whether the leader has moved from where it was grabbed
 	moved: boolean;
+}
+
+// How far the dragged drawing must visibly move before a Ctrl/Cmd+drag leaves copies (and before a
+// press counts as a drag, not a click)
+const DRAG_MIN_OFFSET = 3;
+
+// The offset that shows on screen: a horizontal line only shows its price, a vertical line its time
+export function visibleOffset(toolType: string, dx: number, dy: number): number {
+	if (toolType === 'HorizontalLine') { return Math.abs(dy); }
+	if (toolType === 'VerticalLine') { return Math.abs(dx); }
+	return Math.sqrt(dx * dx + dy * dy);
 }
 
 function firstScreenPoint(tool: LineTool<LineToolType>): Point | null {
@@ -220,11 +232,12 @@ export class LineToolGroup {
 		if (now === null) { return; }
 		const dx = now.x - drag.leaderStart.x;
 		const dy = now.y - drag.leaderStart.y;
-		// A press that wobbled past the click distance but hasn't moved the drawing is still a click
-		if (dx === 0 && dy === 0 && !drag.moved) { return; }
-		drag.moved = true;
+		// A press that wobbled past the click distance but hasn't visibly moved the drawing is still a click
+		if (!drag.moved && visibleOffset(String(leader.toolType()), dx, dy) >= DRAG_MIN_OFFSET) {
+			drag.moved = true;
+		}
 
-		if (drag.pendingCopies !== null) {
+		if (drag.moved && drag.pendingCopies !== null) {
 			const copies = drag.pendingCopies;
 			drag.pendingCopies = null;
 			if (this._plan !== null && this._plan.kind === PressKind.Toggle && !this._plan.targetWasSelected && this._pane !== null) {
@@ -247,24 +260,31 @@ export class LineToolGroup {
 
 	private _onPress(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, event: TouchMouseEvent): void {
 		this._reset();
-		// taken by the measure tool or a drawing being placed
-		if (event.consumed || event.isTouch) { return; }
-
 		const pane = paneWidget.state();
-		// A drawing being placed takes every click until it's done (the creator consumes only the first
-		// one): Ctrl held there is the magnet, not a selection
-		if (this._model.lineToolCreator().hasActiveToolLine() || pane.getAllLineTools().some((tool: LineTool<LineToolType>) => !tool.finished() || tool.creating())) {
-			return;
-		}
+		if (!this._canGroup(pane, event)) { return; }
 		const selected = pane.getSelectedLineTools();
 		const modifier = isGroupModifier(event, this._mac);
 		// Without the key and without a group, nothing changes: skip the hit test
 		if (!modifier && selected.filter(isGroupableLineTool).length < 2) { return; }
 
-		const hit = this._topmostHit(paneWidget, ctx, new Point(event.localX, event.localY));
-		const plan = planPress(selected, hit, modifier, event.isTouch);
-		if (plan.kind === PressKind.Default) { return; }
+		const hitResult = this._topmostHit(paneWidget, ctx, new Point(event.localX, event.localY));
+		// Ctrl/Cmd on a drawing's point edits that point with the magnet, as before: not a group press
+		if (modifier && hitResult !== null && hitResult.onAnchor) { return; }
+		const plan = planPress(selected, hitResult === null ? null : hitResult.tool, modifier, event.isTouch);
+		if (plan.kind !== PressKind.Default) {
+			this._startPlan(plan, pane, selected);
+		}
+	}
 
+	// Not for touch, a press another tool took (the measure tool, a drawing being placed), or while a
+	// drawing is being placed: the creator consumes only its first click, and Ctrl held there is the magnet
+	private _canGroup(pane: Pane, event: TouchMouseEvent): boolean {
+		if (event.consumed || event.isTouch) { return false; }
+		if (this._model.lineToolCreator().hasActiveToolLine()) { return false; }
+		return !pane.getAllLineTools().some((tool: LineTool<LineToolType>) => !tool.finished() || tool.creating());
+	}
+
+	private _startPlan(plan: PressPlan, pane: Pane, selected: LineTool<LineToolType>[]): void {
 		this._plan = plan;
 		this._pane = pane;
 		const target = plan.target;
@@ -325,6 +345,8 @@ export class LineToolGroup {
 		// reports its own right after; all of them are already where they end, so an undo that snapshots
 		// on the first report records the whole move as one step.
 		drag.followers.forEach((follower: Follower) => {
+			// one deleted (Delete or Ctrl+Z) during the drag must not be reported back into other charts
+			if (this._model.paneForSource(follower.tool) === null) { return; }
 			this._model.fireLineToolsAfterEdit(clone(follower.tool.exportLineToolToLineToolExport()), 'lineToolEdited');
 		});
 	}
@@ -339,7 +361,7 @@ export class LineToolGroup {
 	}
 
 	// The drawing a press lands on: the topmost finished, visible, editable one whose shape or anchor is hit.
-	private _topmostHit(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, point: Point): LineTool<LineToolType> | null {
+	private _topmostHit(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, point: Point): { tool: LineTool<LineToolType>; onAnchor: boolean } | null {
 		const pane = paneWidget.state();
 		const sources = pane.orderedSources();
 		for (let i = sources.length - 1; i >= 0; i--) {
@@ -348,8 +370,9 @@ export class LineToolGroup {
 			const tool = source as LineTool<LineToolType>;
 			if (!tool.finished() || tool.options().visible === false || tool.options().editable === false) { continue; }
 			const view = groupPaneView(tool, pane);
-			if (view !== null && view.hitTestAt(paneWidget, ctx, point) !== null) {
-				return tool;
+			const hit = view === null ? null : view.hitTestAt(paneWidget, ctx, point);
+			if (hit !== null) {
+				return { tool, onAnchor: typeof hit.data()?.pointIndex === 'number' };
 			}
 		}
 		return null;
