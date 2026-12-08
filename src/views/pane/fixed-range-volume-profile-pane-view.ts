@@ -152,6 +152,11 @@ export class FixedRangeVolumeProfilePaneView extends LineToolPaneView {
 		this._renderer = null;
 	}
 
+	// A multi-selection dragged by another drawing leaves the profile where it is (its body doesn't move it).
+	public override movesByBody(): boolean {
+		return false;
+	}
+
 	protected override _onMouseDown(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, originPoint: Point, appliedPoint: Point, event: TouchMouseEvent): boolean {
 		this._pressedAnchorIndex = null;
 		const result = super._onMouseDown(paneWidget, ctx, originPoint, appliedPoint, event);

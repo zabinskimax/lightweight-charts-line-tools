@@ -601,6 +601,10 @@ export class PaneWidget implements IDestroyable, MouseEventHandlers {
 		this._model().lineToolCreator().onInputEvent(this, ctx, type, event);
 		// }
 
+		// Ctrl/Cmd+click multi-selection, group moves and Ctrl/Cmd+drag clones (after the creator, which
+		// takes the press while a drawing is being placed)
+		this._model().lineToolGroup().onInputEvent(this, ctx, type, event);
+
 		const sources = this._state.orderedSources();
 		for (let index = sources.length - 1; index >= 0; index--) {
 			const sourcePane = this._model().paneForSource(sources[index]);

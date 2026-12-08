@@ -232,8 +232,10 @@ export class Pane implements IDestroyable {
 		return lineTools.length > 0 ? lineTools[0] : null;
 	}
 
+	// In the order they were selected: the last one is the one selected last
 	public getSelectedLineTools(): LineTool<LineToolType>[] {
-		return this._dataSources.filter((s: IPriceDataSource) => s instanceof LineTool && (s as LineTool).selected()).map((s: IPriceDataSource) => (s as LineTool<LineToolType>));
+		return this._dataSources.filter((s: IPriceDataSource) => s instanceof LineTool && (s as LineTool).selected()).map((s: IPriceDataSource) => (s as LineTool<LineToolType>))
+			.sort((a: LineTool<LineToolType>, b: LineTool<LineToolType>) => a.selectionOrder() - b.selectionOrder());
 	}
 
 	public priceScalePosition(priceScale: PriceScale): PriceScalePosition {

@@ -19,6 +19,7 @@ import { IPriceDataSource } from './iprice-data-source';
 import { ColorType, LayoutOptions, LayoutOptionsInternal } from './layout-options';
 import { LineTool, LineToolButtonId, LineToolExport, LineToolPoint } from './line-tool';
 import { LineToolCreator } from './line-tool-creator';
+import { LineToolGroup, LineToolGroupActionParams } from './line-tool-group';
 import { LineToolOptionsMap, LineToolType, MeasureStatsOptions } from './line-tool-options';
 import { LineTools } from './line-tools';
 import { LocalizationOptions } from './localization-options';
@@ -483,6 +484,7 @@ export class ChartModel implements IDestroyable {
 	private readonly _panes: Pane[] = [];
 	private readonly _lineToolCreator: LineToolCreator;
 	private readonly _quickMeasure: QuickMeasure;
+	private readonly _lineToolGroup: LineToolGroup;
 	private readonly _crosshair: Crosshair;
 	private readonly _magnet: Magnet;
 	private readonly _watermark: Watermark;
@@ -498,6 +500,7 @@ export class ChartModel implements IDestroyable {
 	private _lineToolsAfterEdit: Delegate<LineToolExport<LineToolType>, string> = new Delegate();
 	private _lineToolsDuringEdit: Delegate<LineToolExport<LineToolType>, string> = new Delegate();
 	private _lineToolsButtonClick: Delegate<LineToolExport<LineToolType>, LineToolButtonId> = new Delegate();
+	private _lineToolsGroupAction: Delegate<LineToolGroupActionParams> = new Delegate();
 
 	private _backgroundTopColor: string;
 	private _backgroundBottomColor: string;
@@ -519,6 +522,7 @@ export class ChartModel implements IDestroyable {
 		this._watermark = new Watermark(this, options.watermark);
 		this._lineToolCreator = new LineToolCreator(this);
 		this._quickMeasure = new QuickMeasure(this);
+		this._lineToolGroup = new LineToolGroup(this);
 
 		this.createPane();
 		this._panes[0].setStretchFactor(DEFAULT_STRETCH_FACTOR * 2);
@@ -669,6 +673,10 @@ export class ChartModel implements IDestroyable {
 		return this._quickMeasure;
 	}
 
+	public lineToolGroup(): LineToolGroup {
+		return this._lineToolGroup;
+	}
+
 	public crosshairSource(): Crosshair {
 		return this._crosshair;
 	}
@@ -695,6 +703,10 @@ export class ChartModel implements IDestroyable {
 
 	public lineToolsButtonClick(): ISubscription<LineToolExport<LineToolType>, LineToolButtonId> {
 		return this._lineToolsButtonClick;
+	}
+
+	public lineToolsGroupAction(): ISubscription<LineToolGroupActionParams> {
+		return this._lineToolsGroupAction;
 	}
 
 	public setPaneHeight(pane: Pane, height: number): void {
@@ -997,6 +1009,10 @@ export class ChartModel implements IDestroyable {
 
 	public fireLineToolsButtonClick(selectedLineTools: LineToolExport<LineToolType>, button: LineToolButtonId): void {
 		this._lineToolsButtonClick.fire(selectedLineTools, button);
+	}
+
+	public fireLineToolsGroupAction(params: LineToolGroupActionParams): void {
+		this._lineToolsGroupAction.fire(params);
 	}
 
 	public destroy(): void {

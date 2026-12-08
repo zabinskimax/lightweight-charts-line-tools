@@ -97,6 +97,20 @@ export type LineToolsDuringEditEventHandler = (param: LineToolsDuringEditEventPa
 export type LineToolsButtonClickEventHandler = (param: LineToolsButtonClickEventParams) => void;
 
 /**
+ * What a drawing group gesture did. `multiSelect`: a Ctrl/Cmd+click added a drawing and now
+ * `count` drawings (2 or more) are selected, `lineToolIds` are their ids. `clone`: a Ctrl/Cmd+drag
+ * left `count` copies behind; the copies keep the original ids and `lineToolIds` are the ids of
+ * the moved drawings (the new ones).
+ */
+export interface LineToolsGroupActionEventParams {
+	action: 'multiSelect' | 'clone';
+	count: number;
+	lineToolIds: string[];
+}
+
+export type LineToolsGroupActionEventHandler = (param: LineToolsGroupActionEventParams) => void;
+
+/**
  * The main interface of a single chart.
  */
 export interface IChartApi {
@@ -472,6 +486,21 @@ export interface IChartApi {
 	 * @param handler - previously subscribed handler
 	 */
 	unsubscribeLineToolsButtonClick(handler: LineToolsButtonClickEventHandler): void;
+
+	/**
+	 * Adds a subscription that fires when a Ctrl/Cmd+click selects a second (or further) drawing,
+	 * and once at the end of each Ctrl/Cmd+drag that cloned drawings.
+	 *
+	 * @param handler - handler (function) to be called with the action
+	 */
+	subscribeLineToolsGroupAction(handler: LineToolsGroupActionEventHandler): void;
+
+	/**
+	 * Removes a subscription previously added with {@link subscribeLineToolsGroupAction}.
+	 *
+	 * @param handler - previously subscribed handler
+	 */
+	unsubscribeLineToolsGroupAction(handler: LineToolsGroupActionEventHandler): void;
 
 	/**
 	 * Returns API to manipulate a price scale.

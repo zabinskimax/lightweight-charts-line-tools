@@ -62,6 +62,15 @@ export interface LineToolExport<T extends LineToolType> {
 export type LineToolOptionsInternal<T extends LineToolType> = LineToolOptionsMap[T];
 export type LineToolPartialOptionsInternal<T extends LineToolType> = LineToolPartialOptionsMap[T];
 
+let selectionCounter = 0;
+
+// Increases each time a line tool becomes selected, so a selection of several tools can be listed in
+// the order they were selected (the last one is the one clicked last).
+function nextSelectionOrder(): number {
+	selectionCounter += 1;
+	return selectionCounter;
+}
+
 // export abstract class LineTool<T extends LineToolType = LineToolType> extends DataSource implements IDestroyable {
 export abstract class LineTool<T extends LineToolType = LineToolType> extends PriceDataSource implements IDestroyable {
 	protected _pointChanged: Delegate = new Delegate();
@@ -75,6 +84,8 @@ export abstract class LineTool<T extends LineToolType = LineToolType> extends Pr
 
 	protected _hovered: boolean = false;
 	protected _selected: boolean = false;
+	// When the tool was last selected (see nextSelectionOrder): the selection lists it in that order
+	protected _selectionOrder: number = 0;
 	protected _finished: boolean = false;
 	protected _editing: boolean = false;
 	protected _creating: boolean = false;
@@ -121,6 +132,7 @@ export abstract class LineTool<T extends LineToolType = LineToolType> extends Pr
 		if (this._points.length >= Math.max(1, this.pointsCount())) {
 			this._finished = true;
 			this._selected = true;
+			this._selectionOrder = nextSelectionOrder();
 			this._creating = false;
 			this._lastPoint = null;
 			this.model().updateSource(this);
@@ -255,9 +267,14 @@ export abstract class LineTool<T extends LineToolType = LineToolType> extends Pr
 	public setSelected(selected: boolean): boolean {
 		const changed = selected !== this._selected;
 		this._selected = selected;
+		if (changed && selected) { this._selectionOrder = nextSelectionOrder(); }
 
 		if (changed) { this.updateAllViews(); }
 		return changed;
+	}
+
+	public selectionOrder(): number {
+		return this._selectionOrder;
 	}
 
 	public editing(): boolean {

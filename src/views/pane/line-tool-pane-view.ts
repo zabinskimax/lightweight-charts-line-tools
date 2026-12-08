@@ -100,6 +100,16 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 		return new Point(crossHair.originCoordX(), crossHair.originCoordY());
 	}
 
+	// The tool's hit test at a point, for the multi-selection (LineToolGroup) to find the drawing a press lands on.
+	public hitTestAt(paneWidget: PaneWidget, ctx: CanvasRenderingContext2D, point: Point): HitTestResult<LineToolHitTestData> | null {
+		return this._hitTest(paneWidget, ctx, point);
+	}
+
+	// Whether a drag on the body moves the whole tool (the volume profiles move by their anchors only).
+	public movesByBody(): boolean {
+		return true;
+	}
+
 	public editedPointIndex(): number | null {
 		return this._source.editing() ? this._editedPointIndex : null;
 	}
@@ -242,6 +252,8 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 		}
 
 		if (!this._source.selected() || this._source.options().locked) { return false; }
+		// Another drawing of the selection is being dragged: this one moves with it (LineToolGroup)
+		if (this._model.lineToolGroup().isFollower(this._source)) { return false; }
 
 		if (!this._source.editing()) {
 			this._beginEditFromPress(paneWidget, ctx, originPoint, appliedPoint);
@@ -264,6 +276,10 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 		// Prefer the live anchor hit; otherwise keep the one grabbed at press.
 		this._editedPointIndex = hitData?.pointIndex ?? this._editedPointIndex;
 		if (hitData || this._editedPointIndex !== null) { this._model.magnet().enable(); }
+		// A body drag (no anchor) takes the rest of a multi-selection along, or leaves copies on Ctrl/Cmd
+		if (this._source.editing() && this._editedPointIndex === null) {
+			this._model.lineToolGroup().beginBodyDrag(this._source);
+		}
 	}
 
 	// Apply an in-progress edit on each subsequent move: drag the grabbed anchor,
@@ -291,6 +307,7 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 
 			this._lastMovePoint = appliedPoint;
 			this._updateSourcePoints();
+			this._model.lineToolGroup().leaderMoved(this._source);
 		}
 
 		// Notify listeners of the in-progress edit (anchor drag or whole-tool move) so
@@ -364,6 +381,8 @@ export abstract class LineToolPaneView implements IUpdatablePaneView, IInputEven
 			// touch — so editing/anchor selection is seeded from here instead.
 			this._mouseDownHit = hitResult !== null;
 			this._editedPointIndex = hitData?.pointIndex ?? null;
+			// A Ctrl/Cmd press or a press on a multi-selection: the selection is LineToolGroup's to change
+			if (this._model.lineToolGroup().holdsSelection()) { return false; }
 			return this._source.setSelected(hitResult !== null);
 		}
 		this._mouseDownHit = false;

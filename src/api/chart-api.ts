@@ -12,6 +12,7 @@ import { BarColorOverlayDataSource } from '../model/bar-color-overlay-data-sourc
 import { ChartOptions, ChartOptionsInternal } from '../model/chart-model';
 import { ColorType } from '../model/layout-options';
 import { LineTool, LineToolExport, LineToolPoint } from '../model/line-tool';
+import { LineToolGroupActionParams } from '../model/line-tool-group';
 import { LineToolOptionsMap, LineToolPartialOptionsMap, LineToolType } from '../model/line-tool-options';
 import { NewsEventsDataSource } from '../model/news-events-data-source';
 import { OverlayBoxDataSource } from '../model/overlay-box-data-source';
@@ -51,7 +52,7 @@ import { DataLayer, DataUpdateResponse, SeriesChanges, convertTime } from './dat
 import { IBackgroundBandApi } from './ibackground-band-api';
 import { IBarColorOverlayApi, BarColorOverlayPair, BarColorOverlayPartialOptions } from './ibar-color-overlay-api';
 import { INewsEventsApi, NewsEvent, NewsEventsOptions } from './inews-events-api';
-import { IChartApi, LineToolsAfterEditEventHandler, LineToolsAfterEditEventParams, LineToolsButtonClickEventHandler, LineToolsButtonClickEventParams, LineToolsDoubleClickEventHandler, LineToolsDoubleClickEventParams, LineToolsDuringEditEventHandler, LineToolsDuringEditEventParams, MouseEventHandler, MouseEventParams } from './ichart-api';
+import { IChartApi, LineToolsAfterEditEventHandler, LineToolsAfterEditEventParams, LineToolsButtonClickEventHandler, LineToolsButtonClickEventParams, LineToolsDoubleClickEventHandler, LineToolsDoubleClickEventParams, LineToolsDuringEditEventHandler, LineToolsDuringEditEventParams, LineToolsGroupActionEventHandler, LineToolsGroupActionEventParams, MouseEventHandler, MouseEventParams } from './ichart-api';
 import { IOverlayBoxApi, OverlayBoxPartialOptions } from './ioverlay-box-api';
 import { IOverlayLineApi, OverlayLinePartialOptions } from './ioverlay-line-api';
 import { IPolygonFillApi, PolygonFillOptions } from './ipolygon-fill-api';
@@ -205,6 +206,7 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 	private readonly _lineToolsAfterEditDelegate: Delegate<LineToolsAfterEditEventParams> = new Delegate();
 	private readonly _lineToolsDuringEditDelegate: Delegate<LineToolsDuringEditEventParams> = new Delegate();
 	private readonly _lineToolsButtonClickDelegate: Delegate<LineToolsButtonClickEventParams> = new Delegate();
+	private readonly _lineToolsGroupActionDelegate: Delegate<LineToolsGroupActionEventParams> = new Delegate();
 
 	private readonly _timeScaleApi: TimeScaleApi;
 
@@ -268,6 +270,14 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 			this
 		);
 
+		this._chartWidget.model().lineToolsGroupAction().subscribe(
+			// The model's params are internal (renamed in the build): copy them into the public shape
+			(param: LineToolGroupActionParams) => {
+				this._lineToolsGroupActionDelegate.fire({ action: param.action, count: param.count, lineToolIds: param.lineToolIds.slice() });
+			},
+			this
+		);
+
 		const model = this._chartWidget.model();
 		this._timeScaleApi = new TimeScaleApi(model, this._chartWidget.timeAxisWidget());
 	}
@@ -319,6 +329,7 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 		this._chartWidget.lineToolsAfterEdit().unsubscribeAll(this);
 		this._chartWidget.lineToolsDuringEdit().unsubscribeAll(this);
 		this._chartWidget.lineToolsButtonClick().unsubscribeAll(this);
+		this._chartWidget.model().lineToolsGroupAction().unsubscribeAll(this);
 
 		this._timeScaleApi.destroy();
 		this._chartWidget.destroy();
@@ -332,6 +343,7 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 		this._lineToolsAfterEditDelegate.destroy();
 		this._lineToolsDuringEditDelegate.destroy();
 		this._lineToolsButtonClickDelegate.destroy();
+		this._lineToolsGroupActionDelegate.destroy();
 		this._dataLayer.destroy();
 	}
 
@@ -1048,6 +1060,14 @@ export class ChartApi implements IChartApi, DataUpdatesConsumer<SeriesType> {
 
 	public unsubscribeLineToolsButtonClick(handler: LineToolsButtonClickEventHandler): void {
 		this._lineToolsButtonClickDelegate.unsubscribe(handler);
+	}
+
+	public subscribeLineToolsGroupAction(handler: LineToolsGroupActionEventHandler): void {
+		this._lineToolsGroupActionDelegate.subscribe(handler);
+	}
+
+	public unsubscribeLineToolsGroupAction(handler: LineToolsGroupActionEventHandler): void {
+		this._lineToolsGroupActionDelegate.unsubscribe(handler);
 	}
 
 	public priceScale(priceScaleId?: string): IPriceScaleApi {

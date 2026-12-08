@@ -15,6 +15,7 @@ import {
 	TimeScaleInvalidationType,
 } from '../model/invalidate-mask';
 import { LineTool, LineToolButtonId, LineToolExport, LineToolPoint } from '../model/line-tool';
+import { addLineToolCopy } from '../model/line-tool-group';
 import { LineToolType } from '../model/line-tool-options';
 import { LineTools } from '../model/line-tools';
 import { Point } from '../model/point';
@@ -829,12 +830,8 @@ export class ChartWidget implements IDestroyable {
 		pane.getAllLineTools().forEach((l: LineTool<LineToolType>) => l.setSelected(false));
 
 		ChartWidget._clipboard.forEach((exportedTool: LineToolExport<LineToolType>) => {
-			const toolType = exportedTool.toolType;
-			// Clone options to avoid shared references
-			const options = clone(exportedTool.options);
-
 			// Create a temporary tool instance to use its conversion methods
-			const tempTool = new LineTools[toolType](this._model, options, []);
+			const tempTool = new LineTools[exportedTool.toolType](this._model, clone(exportedTool.options), []);
 
 			const offsetPoints = exportedTool.points.map((p: LineToolPoint) => {
 				const screenPoint = tempTool.pointToScreenPoint(p);
@@ -846,9 +843,7 @@ export class ChartWidget implements IDestroyable {
 				return offsetPoint || p;
 			});
 
-			const newTool = new LineTools[toolType](this._model, options, offsetPoints);
-			newTool.setSelected(true);
-			pane.addDataSource(newTool, priceScaleId);
+			addLineToolCopy(this._model, pane, exportedTool, offsetPoints, priceScaleId, true);
 		});
 
 		this._model.lightUpdate();
